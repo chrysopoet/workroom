@@ -2,7 +2,7 @@
 number: 0002
 title: "A workspace keeps one main directory, and some directories are never one"
 type: decision
-status: Proposed
+status: Approved
 date: 2026-12-03
 amends: [0001]
 needs: [0001]
