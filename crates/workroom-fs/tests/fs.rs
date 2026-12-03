@@ -1,0 +1,307 @@
+//! The file-system adapter: the registry contract, and what only a real file system shows: links,
+//! the modes of the folders, temporary folders, a lock whose holder dies, and the user's files.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use workroom::{Error, Name, Product, Registry, Workroom};
+use workroom_fs::{FsDirectories, FsRegistry, IN_USE_FILE, RECORD_FILE};
+use workroom_testkit::registry_contract;
+
+/// A fresh, empty directory for one test, removed when it is dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(label: &str) -> Scratch {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::SeqCst);
+        let dir =
+            std::env::temp_dir().join(format!("workroom-fs-{label}-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Scratch(fs::canonicalize(&dir).unwrap())
+    }
+
+    fn dir(&self, path: &str) -> PathBuf {
+        let dir = self.0.join(path);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn room(&self) -> Workroom<FsRegistry, FsDirectories> {
+        Workroom::new(self.registry(), FsDirectories, self.0.join("home"))
+    }
+
+    fn registry(&self) -> FsRegistry {
+        FsRegistry::new(self.0.join("root"))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn name(text: &str) -> Name {
+    Name::parse(text).unwrap()
+}
+
+fn product(text: &str) -> Product {
+    Product::parse(text).unwrap()
+}
+
+/// The names in the registry's root that start with '.': folders left behind.
+fn hidden(root: &Path) -> Vec<String> {
+    fs::read_dir(root)
+        .map(|listing| {
+            listing
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with('.'))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_file_system_registry_keeps_the_contract() {
+    let mut scratches = Vec::new();
+    registry_contract(|| {
+        let scratch = Scratch::new("contract");
+        let made = (scratch.registry(), scratch.dir("a"), scratch.dir("b"));
+        scratches.push(scratch);
+        made
+    });
+}
+
+#[test]
+fn a_workspace_is_one_folder_with_its_record() {
+    let scratch = Scratch::new("layout");
+    let project = scratch.dir("project");
+    let created = scratch.room().create("anvil", &project, false).unwrap();
+    assert_eq!(created.folder, scratch.0.join("root/anvil"));
+    assert_eq!(
+        fs::read_to_string(created.folder.join("workroom").join(RECORD_FILE)).unwrap(),
+        project.to_string_lossy()
+    );
+    assert_eq!(
+        workroom_fs::data_root(Path::new("/h")),
+        Path::new("/h/.chrysopoet/workspaces")
+    );
+}
+
+#[test]
+fn looking_creates_nothing() {
+    let scratch = Scratch::new("look");
+    let room = scratch.room();
+    assert_eq!(
+        room.locate(&scratch.dir("project")),
+        Err(Error::NoWorkspace)
+    );
+    assert_eq!(room.list().unwrap(), vec![]);
+    assert!(!scratch.0.join("root").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_folder_is_the_same_workspace_as_the_folder() {
+    let scratch = Scratch::new("link");
+    let project = scratch.dir("project");
+    scratch.dir("project/src");
+    let link = scratch.0.join("link");
+    std::os::unix::fs::symlink(&project, &link).unwrap();
+    let room = scratch.room();
+    let created = room.create("app", &link, false).unwrap();
+    assert_eq!(created.workspace.dir, project);
+    assert_eq!(
+        room.locate(&link.join("src")).map(|w| w.name),
+        Ok(name("app"))
+    );
+}
+
+#[test]
+fn the_home_directory_is_never_proposed_and_a_git_file_marks_a_root() {
+    let scratch = Scratch::new("main-dir");
+    let home = scratch.dir("home");
+    fs::create_dir_all(home.join(".git")).unwrap();
+    let notes = scratch.dir("home/notes");
+    let room = scratch.room();
+    assert_eq!(room.find_main_dir(&notes), Ok(notes));
+    let inner = scratch.dir("home/outer/inner/src");
+    fs::create_dir_all(home.join("outer/.git")).unwrap();
+    fs::write(home.join("outer/inner/.git"), "gitdir: /elsewhere").unwrap();
+    assert_eq!(room.find_main_dir(&inner), Ok(home.join("outer/inner")));
+}
+
+#[test]
+fn a_file_is_not_a_directory() {
+    let scratch = Scratch::new("file");
+    let file = scratch.0.join("a-file");
+    fs::write(&file, "x").unwrap();
+    assert_eq!(
+        scratch.room().create("app", &file, false),
+        Err(Error::NoSuchDirectory(file))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_folders_are_for_their_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new("modes");
+    let room = scratch.room();
+    room.create("app", &scratch.dir("project"), false).unwrap();
+    let data = room.data_dir(&name("app"), &product("bench")).unwrap();
+    for dir in [
+        scratch.0.join("root"),
+        scratch.0.join("root/app"),
+        scratch.0.join("root/app/workroom"),
+        data,
+    ] {
+        let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700, "{}", dir.display());
+    }
+}
+
+#[test]
+fn a_folder_without_a_record_still_holds_its_name() {
+    let scratch = Scratch::new("leftover");
+    scratch.dir("root/app");
+    let room = scratch.room();
+    assert_eq!(
+        room.create("app", &scratch.dir("project"), false),
+        Err(Error::NameTaken("app".into()))
+    );
+    assert_eq!(room.list().unwrap(), vec![]);
+}
+
+#[test]
+fn a_hidden_folder_is_never_a_workspace() {
+    let scratch = Scratch::new("hidden");
+    let leftover = scratch.dir("root/.deleting-app-1/workroom");
+    fs::write(leftover.join(RECORD_FILE), "/w/app").unwrap();
+    assert_eq!(scratch.room().list().unwrap(), vec![]);
+}
+
+#[test]
+fn create_and_delete_leave_no_temporary_folders() {
+    let scratch = Scratch::new("temporaries");
+    let room = scratch.room();
+    let project = scratch.dir("project");
+    room.create("app", &project, false).unwrap();
+    let _ = room.create("app", &scratch.dir("other"), false);
+    room.move_to("app", &scratch.dir("moved"), false).unwrap();
+    room.delete("app").unwrap();
+    let root = scratch.0.join("root");
+    assert!(hidden(&root).is_empty(), "{:?}", hidden(&root));
+}
+
+#[test]
+fn a_root_that_cannot_be_read_is_unusable() {
+    let scratch = Scratch::new("unusable");
+    fs::write(scratch.0.join("root"), "a file, not a folder").unwrap();
+    assert!(matches!(
+        scratch.room().create("app", &scratch.dir("project"), false),
+        Err(Error::Unusable { .. })
+    ));
+}
+
+#[test]
+fn rename_moves_the_data_of_every_product() {
+    let scratch = Scratch::new("rename");
+    let room = scratch.room();
+    room.create("old", &scratch.dir("project"), false).unwrap();
+    let data = room.data_dir(&name("old"), &product("bench")).unwrap();
+    fs::write(data.join("results"), "data").unwrap();
+    room.rename("old", "new").unwrap();
+    assert!(!scratch.0.join("root/old").exists());
+    assert_eq!(
+        fs::read_to_string(scratch.0.join("root/new/bench/results")).unwrap(),
+        "data"
+    );
+}
+
+#[test]
+fn delete_never_touches_the_users_files() {
+    let scratch = Scratch::new("delete");
+    let project = scratch.dir("project");
+    fs::write(project.join("keep.txt"), "mine").unwrap();
+    let room = scratch.room();
+    room.create("app", &project, false).unwrap();
+    room.create("other", &scratch.dir("other"), false).unwrap();
+    let data = room.data_dir(&name("app"), &product("bench")).unwrap();
+    fs::write(data.join("results"), "data").unwrap();
+    room.delete("APP").unwrap();
+    assert!(!scratch.0.join("root/app").exists());
+    assert!(scratch.0.join("root/other").is_dir());
+    assert_eq!(
+        fs::read_to_string(project.join("keep.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn a_product_folder_without_a_lock_file_does_not_hold() {
+    let scratch = Scratch::new("no-lock");
+    let room = scratch.room();
+    room.create("app", &scratch.dir("project"), false).unwrap();
+    room.data_dir(&name("app"), &product("bench")).unwrap();
+    let registry = scratch.registry();
+    assert_eq!(registry.find_holder(&name("app")), Ok(None));
+    let hold = room.hold(&name("app"), &product("bench")).unwrap();
+    assert!(scratch.0.join("root/app/bench").join(IN_USE_FILE).is_file());
+    drop(hold);
+    room.delete("app").unwrap();
+}
+
+/// The environment variable that turns the next test into the child of the one after it.
+const CHILD_ROOT: &str = "WORKROOM_FS_TEST_HOLD_ROOT";
+
+/// Not a test of its own: a child process for the test below. Without the variable it does nothing.
+#[test]
+fn child_that_holds_a_workspace() {
+    let Some(root) = std::env::var_os(CHILD_ROOT) else {
+        return;
+    };
+    let root = PathBuf::from(root);
+    let registry = FsRegistry::new(root.clone());
+    let _hold = registry.hold(&name("app"), &product("bench")).unwrap();
+    fs::write(root.with_file_name("ready"), "").unwrap();
+    // Killed by the parent. The limit only keeps a lost child from living on.
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn a_lock_whose_holder_dies_no_longer_refuses() {
+    let scratch = Scratch::new("dies");
+    let room = scratch.room();
+    room.create("app", &scratch.dir("project"), false).unwrap();
+    let root = scratch.0.join("root");
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child_that_holds_a_workspace", "--nocapture"])
+        .env(CHILD_ROOT, &root)
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    while !root.with_file_name("ready").exists() {
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "the child never held the workspace"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        room.delete("app").map(|_| ()),
+        Err(Error::InUse {
+            workspace: name("app"),
+            product: "bench".into()
+        })
+    );
+    child.kill().unwrap();
+    child.wait().unwrap();
+    room.delete("app").unwrap();
+}

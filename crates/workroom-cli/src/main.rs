@@ -1,0 +1,350 @@
+//! The `workroom` command: creates, lists, shows, moves, renames and deletes workspaces. It parses
+//! arguments, calls the `workroom` library and prints the answer, following the command-line rules
+//! of the principles: results on standard output, everything else on standard error, `--json` for
+//! scripts, and prompts only on a terminal.
+
+mod error;
+mod interact;
+mod output;
+mod schema;
+
+use std::ffi::OsString;
+use std::io::{self, IsTerminal, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use workroom::{Directories, Error, Workroom};
+use workroom_fs::{FsDirectories, FsRegistry, Place};
+
+use error::CliError;
+use output::Answer;
+
+/// The exit code when standard output is closed before everything was written.
+const EXIT_OUTPUT_CLOSED: u8 = 141;
+
+/// When set to `1`, the session is treated as a terminal, so tests can answer prompts through a
+/// pipe. For tests only.
+const ASSUME_TERMINAL: &str = "WORKROOM_ASSUME_TERMINAL";
+
+/// The root help ends with this: what the product is for, and how to start. A test checks that each
+/// command in it is a real command, so it cannot go stale unseen.
+const START_HERE: &str =
+    "Start here: a workspace gives a project one name in every product, and a folder where each
+product keeps its data for it. Run these in the project's directory.
+
+  workroom init --name NAME                      create the workspace of this directory
+  workroom show                                  the workspace this directory belongs to
+  workroom list                                  every workspace
+
+`workroom schema` prints the JSON of every --json output, and every error code.";
+
+#[derive(Parser)]
+#[command(
+    name = "workroom",
+    version,
+    about = "Workspaces: one name for each project, and a folder for every product's data",
+    after_help = START_HERE
+)]
+struct Cli {
+    /// Print the result, or the error, as JSON.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Create the workspace for this directory, with a unique name. The main directory is the
+    /// nearest directory upwards with a .git, or this directory when there is none; the suggested
+    /// name is the main directory's, made unique.
+    Init {
+        /// The workspace name. Without it, the suggestion is shown and you can type another name.
+        /// Needed when there is no terminal to ask on.
+        #[arg(long)]
+        name: Option<String>,
+        /// The main directory, instead of the one found from here.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Allow a directory that is inside another workspace.
+        #[arg(long)]
+        nested: bool,
+    },
+    /// List every workspace, with its main directory. A directory that no longer exists is marked.
+    List,
+    /// Show one workspace: by default, the one this directory belongs to.
+    Show {
+        /// The workspace to show, instead of this directory's.
+        name: Option<String>,
+    },
+    /// Point a workspace at another main directory, keeping its name and every product's data.
+    Move {
+        /// The workspace to move.
+        name: String,
+        /// The new main directory. By default, the one `init` would find from here.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Allow a directory that is inside another workspace.
+        #[arg(long)]
+        nested: bool,
+    },
+    /// Rename a workspace, with every product's data. Refused while a product holds it.
+    Rename {
+        /// The workspace's current name.
+        old: String,
+        /// The new name.
+        new: String,
+    },
+    /// Delete a workspace and every product's data in it. The main directory and its files are not
+    /// touched. Refused while a product holds it.
+    Delete {
+        /// The workspace to delete.
+        name: String,
+        /// Do not ask for the name to be typed. Needed when there is no terminal to ask on.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Print the JSON Schema of every --json output, with every error code. Always JSON, so a script
+    /// or a model can read the interface from the program itself.
+    Schema,
+}
+
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => return parse_failure(error, wants_json(std::env::args_os())),
+    };
+    let as_json = cli.json;
+    match run(cli.command) {
+        Ok(answer) => write_out(&if as_json {
+            output::json_text(&answer.json)
+        } else {
+            answer.text
+        }),
+        Err(error) => {
+            report(&error, as_json);
+            ExitCode::from(error.exit_code())
+        }
+    }
+}
+
+/// Writes the result. A closed output, as when piped into `head`, is exit code 141, not a crash.
+fn write_out(text: &str) -> ExitCode {
+    let mut out = io::stdout().lock();
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
+            ExitCode::from(EXIT_OUTPUT_CLOSED)
+        }
+        Err(error) => {
+            let _ = writeln!(
+                io::stderr(),
+                "workroom: could not write the result: {error}"
+            );
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// One line on standard error: `workroom: <message>`, or a JSON object with the error's code.
+fn report(error: &CliError, as_json: bool) {
+    let line = if as_json {
+        serde_json::json!({ "error": { "code": error.code(), "message": error.to_string() } })
+            .to_string()
+    } else {
+        format!("workroom: {error}")
+    };
+    let _ = writeln!(io::stderr(), "{line}");
+}
+
+/// Whether `--json` appears before `--` on the command line. Read from the arguments, not from
+/// clap, so a usage error is reported as JSON even when clap cannot make sense of the rest.
+fn wants_json(args: impl Iterator<Item = OsString>) -> bool {
+    args.skip(1)
+        .take_while(|arg| arg != "--")
+        .any(|arg| arg == "--json")
+}
+
+/// Help and the version go to standard output with exit code 0. A usage error is reported like any
+/// other error: one line, exit code 2.
+fn parse_failure(error: clap::Error, as_json: bool) -> ExitCode {
+    use clap::error::ErrorKind;
+    match error.kind() {
+        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => write_out(&error.to_string()),
+        kind => {
+            let rendered = error.to_string();
+            let first = rendered
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim_start_matches("error:")
+                .trim();
+            let message = if kind == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+                || first.is_empty()
+            {
+                "a command is needed; see --help".to_string()
+            } else {
+                format!("{first}; see --help")
+            };
+            report(&CliError::Usage(message), as_json);
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Whether the user can be asked a question: standard input and standard error are both a terminal.
+fn interactive() -> bool {
+    std::env::var_os(ASSUME_TERMINAL).is_some_and(|value| value == "1")
+        || (io::stdin().is_terminal() && io::stderr().is_terminal())
+}
+
+type Room = Workroom<FsRegistry, FsDirectories>;
+
+/// Where the program runs, and the workspaces of its home directory.
+fn open() -> Result<(Place, Room), CliError> {
+    let place = workroom_fs::here()?;
+    let room = workroom_fs::workroom(&place);
+    Ok((place, room))
+}
+
+fn run(command: Command) -> Result<Answer, CliError> {
+    match command {
+        Command::Schema => {
+            let document = schema::document();
+            Ok(Answer {
+                text: output::json_text(&document),
+                json: document,
+            })
+        }
+        Command::Init { name, dir, nested } => {
+            let (place, room) = open()?;
+            init(&room, &place, name, dir, nested)
+        }
+        Command::List => Ok(output::listed(&open()?.1.list()?)),
+        Command::Show { name } => {
+            let (place, room) = open()?;
+            let name = match name {
+                Some(name) => name,
+                None => room.locate(&place.working_dir)?.name.to_string(),
+            };
+            Ok(output::shown(&room.show(&name)?))
+        }
+        Command::Move { name, dir, nested } => {
+            let (place, room) = open()?;
+            let dir = match dir {
+                Some(dir) => dir,
+                None => room.find_main_dir(&place.working_dir)?,
+            };
+            Ok(output::moved(&room.move_to(&name, &dir, nested)?))
+        }
+        Command::Rename { old, new } => Ok(output::renamed(&open()?.1.rename(&old, &new)?)),
+        Command::Delete { name, yes } => {
+            let room = open()?.1;
+            let found = room.show(&name)?;
+            if !yes {
+                if !interactive() {
+                    return Err(CliError::NoTerminal("--yes"));
+                }
+                let typed = interact::confirm_by_typing(
+                    &mut io::stdin().lock(),
+                    &mut io::stderr(),
+                    found.workspace.name.as_str(),
+                    &found.folder,
+                )?;
+                if !typed {
+                    return Err(Error::NotConfirmed(found.workspace.name).into());
+                }
+            }
+            Ok(output::deleted(
+                &room.delete(found.workspace.name.as_str())?,
+            ))
+        }
+    }
+}
+
+/// Creates a workspace: finds the main directory, takes the name from `--name` or from the answer to
+/// a prompt that offers a free one, and creates it. A refusal creates nothing.
+fn init(
+    room: &Room,
+    place: &Place,
+    name: Option<String>,
+    dir: Option<PathBuf>,
+    nested: bool,
+) -> Result<Answer, CliError> {
+    let dir = match dir {
+        Some(dir) => FsDirectories.resolve(&dir)?,
+        None => room.find_main_dir(&place.working_dir)?,
+    };
+    let name = match name {
+        Some(name) => name,
+        None if interactive() => {
+            let suggestion = room.suggest(&dir)?;
+            interact::ask_name(
+                &mut io::stdin().lock(),
+                &mut io::stderr(),
+                &dir,
+                suggestion.as_str(),
+            )?
+        }
+        None => return Err(CliError::NoTerminal("--name")),
+    };
+    Ok(output::created(&room.create(&name, &dir, nested)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    /// Every command the start-here text shows parses: its command names and its flags exist.
+    #[test]
+    fn the_start_here_text_shows_real_commands() {
+        let commands: Vec<&str> = START_HERE
+            .lines()
+            .filter(|line| line.trim_start().starts_with("workroom "))
+            // A command ends where its explanation begins: after two spaces.
+            .map(|line| line.trim_start().split("  ").next().unwrap())
+            .collect();
+        assert!(commands.len() >= 3, "{commands:?}");
+        for command in commands {
+            let parsed = Cli::command().try_get_matches_from(command.split_whitespace());
+            assert!(parsed.is_ok(), "'{command}' does not parse: {parsed:?}");
+        }
+    }
+
+    #[test]
+    fn the_root_help_ends_with_the_start_here_text() {
+        let help = Cli::command().render_long_help().to_string();
+        assert!(help.contains("Start here:"), "{help}");
+        assert!(help.trim_end().ends_with("every error code."), "{help}");
+    }
+
+    /// Every command and flag has help text.
+    #[test]
+    fn every_command_and_argument_has_help_text() {
+        fn check(command: &clap::Command, path: &str) {
+            assert!(
+                command.get_about().is_some(),
+                "command '{path}' has no help text"
+            );
+            for arg in command.get_arguments() {
+                let id = arg.get_id().as_str();
+                if id == "help" || id == "version" {
+                    continue;
+                }
+                assert!(arg.get_help().is_some(), "'{path} {id}' has no help text");
+            }
+            for sub in command.get_subcommands() {
+                check(sub, &format!("{path} {}", sub.get_name()));
+            }
+        }
+        check(&Cli::command(), "workroom");
+    }
+
+    #[test]
+    fn the_command_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
+}

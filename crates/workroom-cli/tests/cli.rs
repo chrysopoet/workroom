@@ -1,0 +1,506 @@
+//! End-to-end tests of the `workroom` command: the real binary, a scratch home, real folders. Each
+//! checks the exit code, standard output, and the `--json` shape, which is validated against the
+//! schema the command prints.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::Value as Json;
+use workroom::{Name, Product, Registry};
+use workroom_fs::FsRegistry;
+
+/// A home and a project for one test, removed when it is dropped.
+struct Machine {
+    base: PathBuf,
+    home: PathBuf,
+    project: PathBuf,
+}
+
+impl Machine {
+    fn new(label: &str) -> Machine {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::SeqCst);
+        let base =
+            std::env::temp_dir().join(format!("workroom-cli-{label}-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("home/projects/anvil/src")).unwrap();
+        fs::create_dir_all(base.join("home/projects/anvil/.git")).unwrap();
+        let base = fs::canonicalize(&base).unwrap();
+        Machine {
+            home: base.join("home"),
+            project: base.join("home/projects/anvil"),
+            base,
+        }
+    }
+
+    fn dir(&self, path: &str) -> PathBuf {
+        let dir = self.base.join(path);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn command(&self, cwd: &Path, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_workroom"));
+        command
+            .args(args)
+            .current_dir(cwd)
+            .env("HOME", &self.home)
+            .env("USERPROFILE", &self.home)
+            .env_remove("WORKROOM_ASSUME_TERMINAL")
+            .stdin(Stdio::null());
+        command
+    }
+
+    /// Runs the command in `cwd`, with nothing on standard input.
+    fn run_in(&self, cwd: &Path, args: &[&str]) -> Output {
+        self.command(cwd, args).output().unwrap()
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.run_in(&self.project, args)
+    }
+
+    /// Runs the command as if on a terminal, with `answer` typed.
+    fn answer(&self, args: &[&str], answer: &str) -> Output {
+        let mut child = self
+            .command(&self.project, args)
+            .env("WORKROOM_ASSUME_TERMINAL", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(answer.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    fn registry(&self) -> FsRegistry {
+        FsRegistry::for_home(&self.home)
+    }
+}
+
+impl Drop for Machine {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.base);
+    }
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn schema() -> Json {
+    let output = Command::new(env!("CARGO_BIN_EXE_workroom"))
+        .arg("schema")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    serde_json::from_slice(&output.stdout).expect("schema is JSON")
+}
+
+/// Checks a JSON value against the schema of one output, as `workroom schema` describes it.
+fn assert_matches(output_name: &str, value: &Json) {
+    let mut document = schema();
+    let defs = document["$defs"].take();
+    let mut one = document["outputs"][output_name].take();
+    assert!(!one.is_null(), "no schema for output '{output_name}'");
+    one["$defs"] = defs;
+    let validator = jsonschema::validator_for(&one).expect("a valid schema");
+    let problems: Vec<String> = validator
+        .iter_errors(value)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(
+        problems.is_empty(),
+        "{output_name} does not match its schema: {problems:?}\n{value:#}"
+    );
+}
+
+/// The JSON a successful command printed, checked against its schema.
+fn json_ok(output: &Output, output_name: &str) -> Json {
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}\n{}",
+        stdout(output),
+        stderr(output)
+    );
+    let value: Json = serde_json::from_slice(&output.stdout).expect("JSON on standard output");
+    assert_matches(output_name, &value);
+    value
+}
+
+/// The code of a JSON error, checked against the error schema, and the exit code.
+fn json_error(output: &Output, exit: i32) -> String {
+    assert_eq!(output.status.code(), Some(exit), "{}", stderr(output));
+    assert!(output.stdout.is_empty(), "an error prints no result");
+    // A prompt, when there was one, comes before the error. On a terminal the user's answer ends
+    // the prompt's line; through a pipe nothing is echoed, so the error starts on that line.
+    let text = stderr(output);
+    let line = text.lines().last().unwrap_or("");
+    let json = &line[line.find('{').unwrap_or(0)..];
+    let value: Json = serde_json::from_str(json).expect("a JSON error");
+    assert_matches("error", &value);
+    value["error"]["code"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn init_creates_the_workspace_of_the_repository_and_show_finds_it_from_below() {
+    let machine = Machine::new("init");
+    let created = json_ok(&machine.run(&["--json", "init", "--name", "anvil"]), "init");
+    assert_eq!(created["name"], "anvil");
+    assert_eq!(created["dir"], machine.project.to_string_lossy().as_ref());
+    assert_eq!(created["exists"], true);
+    let folder = machine.home.join(".chrysopoet/workspaces/anvil");
+    assert_eq!(created["folder"], folder.to_string_lossy().as_ref());
+    assert!(folder.join("workroom").is_dir());
+
+    let shown = json_ok(
+        &machine.run_in(&machine.project.join("src"), &["--json", "show"]),
+        "show",
+    );
+    assert_eq!(shown["name"], "anvil");
+}
+
+#[test]
+fn init_says_what_it_did_in_text() {
+    let machine = Machine::new("init-text");
+    let output = machine.run(&["init", "--name", "anvil"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        stdout(&output).starts_with("workspace 'anvil' created for "),
+        "{}",
+        stdout(&output)
+    );
+    assert!(stderr(&output).is_empty());
+}
+
+#[test]
+fn init_without_a_name_and_without_a_terminal_names_the_flag() {
+    let machine = Machine::new("no-terminal");
+    assert_eq!(
+        json_error(&machine.run(&["--json", "init"]), 2),
+        "no_terminal"
+    );
+    let text = machine.run(&["init"]);
+    assert_eq!(
+        stderr(&text).trim(),
+        "workroom: there is no terminal to ask on; pass --name"
+    );
+}
+
+#[test]
+fn init_on_a_terminal_offers_a_free_name() {
+    let machine = Machine::new("prompt");
+    let other = machine.dir("elsewhere/anvil");
+    assert_eq!(
+        machine
+            .run_in(&other, &["init", "--name", "anvil"])
+            .status
+            .code(),
+        Some(0)
+    );
+    let output = machine.answer(&["--json", "init"], "\n");
+    let created = json_ok(&output, "init");
+    assert_eq!(created["name"], "anvil-2");
+    assert!(
+        stderr(&output).contains("Workspace name [anvil-2]: "),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_typed_name_is_used() {
+    let machine = Machine::new("typed");
+    let created = json_ok(&machine.answer(&["--json", "init"], "mine\n"), "init");
+    assert_eq!(created["name"], "mine");
+}
+
+#[test]
+fn init_with_dir_uses_that_directory() {
+    let machine = Machine::new("dir");
+    let other = machine.dir("other");
+    let other_text = other.to_string_lossy().into_owned();
+    let created = json_ok(
+        &machine.run(&["--json", "init", "--name", "other", "--dir", &other_text]),
+        "init",
+    );
+    assert_eq!(created["dir"], other_text.as_str());
+    let missing = machine.base.join("missing").to_string_lossy().into_owned();
+    assert_eq!(
+        json_error(
+            &machine.run(&["--json", "init", "--name", "x", "--dir", &missing]),
+            2
+        ),
+        "no_such_directory"
+    );
+}
+
+#[test]
+fn every_refusal_of_init_has_its_code_and_creates_nothing() {
+    let machine = Machine::new("refusals");
+    machine.run(&["init", "--name", "anvil"]);
+    let inside = machine.project.join("src");
+    let inside_text = inside.to_string_lossy().into_owned();
+    let elsewhere = machine.dir("elsewhere");
+    let cases: [(&Path, Vec<&str>, &str); 5] = [
+        (
+            &machine.project,
+            vec!["init", "--name", "second"],
+            "directory_taken",
+        ),
+        (&inside, vec!["init", "--name", "second"], "directory_taken"),
+        (
+            &machine.project,
+            vec!["init", "--name", "inner", "--dir", &inside_text],
+            "inside_workspace",
+        ),
+        (&elsewhere, vec!["init", "--name", "ANVIL"], "name_taken"),
+        (&elsewhere, vec!["init", "--name", "a/b"], "invalid_name"),
+    ];
+    for (cwd, args, code) in cases {
+        let mut with_json = vec!["--json"];
+        with_json.extend_from_slice(&args);
+        assert_eq!(
+            json_error(&machine.run_in(cwd, &with_json), 2),
+            code,
+            "{args:?}"
+        );
+    }
+    let listed = json_ok(&machine.run(&["--json", "list"]), "list");
+    assert_eq!(listed["workspaces"].as_array().unwrap().len(), 1);
+    let nested = machine.run(&[
+        "--json",
+        "init",
+        "--name",
+        "inner",
+        "--dir",
+        &inside_text,
+        "--nested",
+    ]);
+    json_ok(&nested, "init");
+}
+
+#[test]
+fn the_message_says_what_to_do_next() {
+    let machine = Machine::new("next");
+    let output = machine.run(&["show"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        stderr(&output).trim(),
+        "workroom: there is no workspace for this directory; run `workroom init` to create one"
+    );
+}
+
+#[test]
+fn list_shows_every_workspace_and_marks_a_missing_directory() {
+    let machine = Machine::new("list");
+    let empty = machine.run(&["list"]);
+    assert!(
+        stdout(&empty).contains("no workspaces"),
+        "{}",
+        stdout(&empty)
+    );
+    machine.run(&["init", "--name", "anvil"]);
+    let gone = machine.dir("gone");
+    machine.run_in(&gone, &["init", "--name", "gone"]);
+    fs::remove_dir_all(&gone).unwrap();
+    let listed = json_ok(&machine.run(&["--json", "list"]), "list");
+    let rows: Vec<(String, bool)> = listed["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            (
+                w["name"].as_str().unwrap().to_string(),
+                w["exists"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(rows, [("anvil".into(), true), ("gone".into(), false)]);
+    assert!(stdout(&machine.run(&["list"])).contains("(missing)"));
+}
+
+#[test]
+fn show_by_name_and_an_unknown_name() {
+    let machine = Machine::new("show");
+    machine.run(&["init", "--name", "anvil"]);
+    let elsewhere = machine.dir("elsewhere");
+    let shown = json_ok(
+        &machine.run_in(&elsewhere, &["--json", "show", "ANVIL"]),
+        "show",
+    );
+    assert_eq!(shown["name"], "anvil");
+    assert_eq!(
+        json_error(&machine.run(&["--json", "show", "nobody"]), 2),
+        "no_such_workspace"
+    );
+}
+
+#[test]
+fn move_points_a_workspace_at_the_directory_found_from_here() {
+    let machine = Machine::new("move");
+    machine.run(&["init", "--name", "anvil"]);
+    let moved_to = machine.dir("moved/anvil");
+    fs::create_dir_all(moved_to.join(".git")).unwrap();
+    let src = machine.dir("moved/anvil/src");
+    let moved = json_ok(&machine.run_in(&src, &["--json", "move", "anvil"]), "move");
+    assert_eq!(moved["dir"], moved_to.to_string_lossy().as_ref());
+    let shown = json_ok(&machine.run_in(&src, &["--json", "show"]), "show");
+    assert_eq!(shown["name"], "anvil");
+}
+
+#[test]
+fn rename_moves_every_products_data() {
+    let machine = Machine::new("rename");
+    machine.run(&["init", "--name", "old"]);
+    let data = machine.home.join(".chrysopoet/workspaces/old/bench");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("results"), "data").unwrap();
+    let renamed = json_ok(&machine.run(&["--json", "rename", "old", "new"]), "rename");
+    assert_eq!(renamed["old"], "old");
+    assert_eq!(renamed["workspace"]["name"], "new");
+    assert_eq!(
+        fs::read_to_string(
+            machine
+                .home
+                .join(".chrysopoet/workspaces/new/bench/results")
+        )
+        .unwrap(),
+        "data"
+    );
+}
+
+#[test]
+fn delete_needs_confirmation_and_never_touches_the_project() {
+    let machine = Machine::new("delete");
+    fs::write(machine.project.join("keep.txt"), "mine").unwrap();
+    machine.run(&["init", "--name", "anvil"]);
+    assert_eq!(
+        json_error(&machine.run(&["--json", "delete", "anvil"]), 2),
+        "no_terminal"
+    );
+    assert_eq!(
+        json_error(
+            &machine.answer(&["--json", "delete", "anvil"], "wrong\n"),
+            2
+        ),
+        "not_confirmed"
+    );
+    assert!(machine.home.join(".chrysopoet/workspaces/anvil").is_dir());
+    let typed = machine.answer(&["--json", "delete", "anvil"], "anvil\n");
+    let deleted = json_ok(&typed, "delete");
+    assert_eq!(deleted["name"], "anvil");
+    assert!(!machine.home.join(".chrysopoet/workspaces/anvil").exists());
+    assert_eq!(
+        fs::read_to_string(machine.project.join("keep.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn a_held_workspace_is_not_renamed_or_deleted() {
+    let machine = Machine::new("held");
+    machine.run(&["init", "--name", "anvil"]);
+    let registry = machine.registry();
+    let hold = registry
+        .hold(
+            &Name::parse("anvil").unwrap(),
+            &Product::parse("bench").unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        json_error(&machine.run(&["--json", "delete", "anvil", "--yes"]), 2),
+        "in_use"
+    );
+    let text = machine.run(&["rename", "anvil", "other"]);
+    assert_eq!(
+        stderr(&text).trim(),
+        "workroom: workspace 'anvil' is in use by bench; stop it and try again"
+    );
+    drop(hold);
+    json_ok(
+        &machine.run(&["--json", "delete", "anvil", "--yes"]),
+        "delete",
+    );
+}
+
+#[test]
+fn a_usage_error_is_one_line_and_exit_code_2_and_json_when_asked() {
+    let machine = Machine::new("usage");
+    let output = machine.run(&["frobnicate"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).starts_with("workroom: "),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(stderr(&output).lines().count(), 1);
+    assert_eq!(
+        json_error(&machine.run(&["--json", "frobnicate"]), 2),
+        "usage"
+    );
+    assert_eq!(json_error(&machine.run(&["--json"]), 2), "usage");
+}
+
+#[test]
+fn help_and_version_go_to_standard_output() {
+    let machine = Machine::new("help");
+    for args in [&["--help"][..], &["--version"][..], &["init", "--help"][..]] {
+        let output = machine.run(args);
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        assert!(
+            !output.stdout.is_empty() && output.stderr.is_empty(),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_output_is_exit_code_141() {
+    let machine = Machine::new("closed");
+    // The reading end is closed before the command starts, so its first write finds no reader.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let status = machine
+        .command(&machine.project, &["schema"])
+        .stdout(writer)
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(141));
+}
+
+#[test]
+fn the_schema_lists_every_error_code_and_matches_its_snapshot() {
+    let document = schema();
+    let snapshot = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots/schema.json");
+    let text = format!("{}\n", serde_json::to_string_pretty(&document).unwrap());
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        fs::write(&snapshot, &text).unwrap();
+    }
+    let stored = fs::read_to_string(&snapshot)
+        .expect("a stored snapshot; run with UPDATE_SNAPSHOTS=1 to write it");
+    assert_eq!(
+        text, stored,
+        "the schema changed; if intended, run with UPDATE_SNAPSHOTS=1"
+    );
+    for output in ["init", "list", "show", "move", "rename", "delete", "error"] {
+        assert!(
+            !document["outputs"][output].is_null(),
+            "no schema for {output}"
+        );
+    }
+}

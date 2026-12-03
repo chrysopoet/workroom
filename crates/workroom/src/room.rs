@@ -1,0 +1,266 @@
+//! [`Workroom`]: every rule about workspaces, over the two ports.
+
+use std::path::{Path, PathBuf};
+
+use crate::{Directories, Error, Name, Product, Registry, Workspace};
+
+/// A workspace with what a caller shows of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Details {
+    /// The workspace.
+    pub workspace: Workspace,
+    /// Its workspace folder, which holds the data of every product.
+    pub folder: PathBuf,
+    /// Whether its main directory still exists.
+    pub dir_exists: bool,
+}
+
+/// What [`Workroom::rename`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Renamed {
+    /// The name the workspace had.
+    pub old: Name,
+    /// The workspace under its new name.
+    pub details: Details,
+}
+
+/// The workspaces, and every rule for them. It is built from a [`Registry`], [`Directories`], and
+/// the real path of the home directory, which is never proposed as a main directory.
+pub struct Workroom<R, D> {
+    registry: R,
+    directories: D,
+    home: PathBuf,
+}
+
+impl<R: Registry, D: Directories> Workroom<R, D> {
+    /// The workspaces of `registry`, with `directories` for the file system and `home`, the real path
+    /// of the home directory.
+    pub fn new(registry: R, directories: D, home: PathBuf) -> Self {
+        Workroom {
+            registry,
+            directories,
+            home,
+        }
+    }
+
+    /// The main directory to propose for a workspace started from `start`: the nearest directory,
+    /// from `start` upwards, that is the root of a repository. The home directory is never proposed,
+    /// so a repository kept in the home directory does not claim every folder below it. With no
+    /// repository on the way, it is `start` itself.
+    pub fn find_main_dir(&self, start: &Path) -> Result<PathBuf, Error> {
+        let start = self.directories.resolve(start)?;
+        for dir in start.ancestors() {
+            if dir == self.home {
+                break;
+            }
+            if self.directories.is_repository_root(dir) {
+                return Ok(dir.to_path_buf());
+            }
+        }
+        Ok(start)
+    }
+
+    /// A name for a workspace whose main directory is `dir`, that no workspace has: the directory's
+    /// name made safe, or with `-2`, `-3` and so on added when that is taken.
+    pub fn suggest(&self, dir: &Path) -> Result<Name, Error> {
+        let base = Name::from_dir_name(
+            &dir.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        );
+        let existing = self.registry.list()?;
+        // Each workspace takes at most one candidate, and a few more allow for folders left by a
+        // crash, so the search is bounded.
+        let candidates = existing.len() + 100;
+        for n in 1..=candidates {
+            let candidate = if n == 1 {
+                Some(base.clone())
+            } else {
+                base.numbered(n)
+            };
+            if let Some(candidate) = candidate {
+                if !self.is_used(&existing, &candidate, None)? {
+                    return Ok(candidate);
+                }
+            }
+        }
+        Err(Error::NameTaken(base.to_string()))
+    }
+
+    /// Creates a workspace named `name` for the main directory `dir`. The name must be valid and not
+    /// taken, whatever its letter case. A directory has one workspace, and, unless `nested`, is not
+    /// inside another one. A refusal changes nothing.
+    pub fn create(&self, name: &str, dir: &Path, nested: bool) -> Result<Details, Error> {
+        let name = Name::parse(name)?;
+        let dir = self.directories.resolve(dir)?;
+        let existing = self.registry.list()?;
+        check_directory(&existing, &dir, nested, None)?;
+        if self.is_used(&existing, &name, None)? {
+            return Err(Error::NameTaken(name.to_string()));
+        }
+        let workspace = Workspace { name, dir };
+        self.registry.create(&workspace)?;
+        Ok(self.details(workspace))
+    }
+
+    /// The workspace that `dir` belongs to: the one whose main directory is `dir`, or the nearest one
+    /// above it. [`Error::NoWorkspace`] when there is none.
+    pub fn locate(&self, dir: &Path) -> Result<Workspace, Error> {
+        let dir = self.directories.resolve(dir)?;
+        let existing = self.registry.list()?;
+        for above in dir.ancestors() {
+            if let Some(found) = existing.iter().find(|w| w.dir == above) {
+                return Ok(found.clone());
+            }
+        }
+        Err(Error::NoWorkspace)
+    }
+
+    /// Every workspace, sorted by name.
+    pub fn list(&self) -> Result<Vec<Details>, Error> {
+        Ok(self
+            .registry
+            .list()?
+            .into_iter()
+            .map(|w| self.details(w))
+            .collect())
+    }
+
+    /// The workspace with this name, matched whatever its letter case.
+    pub fn show(&self, name: &str) -> Result<Details, Error> {
+        Ok(self.details(named(self.registry.list()?, name)?))
+    }
+
+    /// Points a workspace at another main directory. Its data and its name stay. The rules of
+    /// [`Workroom::create`] apply to the directory, except that the workspace's own is allowed.
+    pub fn move_to(&self, name: &str, dir: &Path, nested: bool) -> Result<Details, Error> {
+        let dir = self.directories.resolve(dir)?;
+        let existing = self.registry.list()?;
+        let found = named(existing.clone(), name)?;
+        if found.dir == dir {
+            return Ok(self.details(found));
+        }
+        check_directory(&existing, &dir, nested, Some(&found.name))?;
+        let moved = Workspace {
+            name: found.name,
+            dir,
+        };
+        self.registry.set_dir(&moved)?;
+        Ok(self.details(moved))
+    }
+
+    /// Renames a workspace, with the data of every product. The new name follows the rules of
+    /// [`Workroom::create`]; a change of letter case only is allowed. A held workspace is
+    /// [`Error::InUse`].
+    pub fn rename(&self, old: &str, new: &str) -> Result<Renamed, Error> {
+        let new = Name::parse(new)?;
+        let existing = self.registry.list()?;
+        let found = named(existing.clone(), old)?;
+        if self.is_used(&existing, &new, Some(&found.name))? {
+            return Err(Error::NameTaken(new.to_string()));
+        }
+        self.refuse_if_held(&found.name)?;
+        self.registry.rename(&found.name, &new)?;
+        Ok(Renamed {
+            old: found.name,
+            details: self.details(Workspace {
+                name: new,
+                dir: found.dir,
+            }),
+        })
+    }
+
+    /// Deletes a workspace and the data of every product in it. Its main directory is never touched.
+    /// A held workspace is [`Error::InUse`]. Returns what was deleted.
+    pub fn delete(&self, name: &str) -> Result<Details, Error> {
+        let found = named(self.registry.list()?, name)?;
+        self.refuse_if_held(&found.name)?;
+        let details = self.details(found);
+        self.registry.remove(&details.workspace.name)?;
+        Ok(details)
+    }
+
+    /// Holds a workspace for a product while it works in it, until what this returns is dropped or
+    /// the process ends. A held workspace is not renamed or deleted. The product's data directory is
+    /// made if it does not exist.
+    pub fn hold(&self, name: &Name, product: &Product) -> Result<R::Hold, Error> {
+        self.registry.hold(name, product)
+    }
+
+    /// The data directory of a product in a workspace, made, for its owner only, when it is first
+    /// asked for.
+    pub fn data_dir(&self, name: &Name, product: &Product) -> Result<PathBuf, Error> {
+        self.registry.open_data_dir(name, product)
+    }
+
+    fn details(&self, workspace: Workspace) -> Details {
+        Details {
+            folder: self.registry.locate_folder(&workspace.name),
+            dir_exists: self.directories.exists(&workspace.dir),
+            workspace,
+        }
+    }
+
+    fn refuse_if_held(&self, name: &Name) -> Result<(), Error> {
+        match self.registry.find_holder(name)? {
+            Some(product) => Err(Error::InUse {
+                workspace: name.clone(),
+                product,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether a name is used by another workspace, whatever its letter case, or claimed by something
+    /// that is not a workspace. `except` is a workspace that may keep, or change the case of, its own
+    /// name.
+    fn is_used(
+        &self,
+        existing: &[Workspace],
+        name: &Name,
+        except: Option<&Name>,
+    ) -> Result<bool, Error> {
+        let others = existing
+            .iter()
+            .filter(|w| Some(&w.name) != except)
+            .any(|w| w.name.matches(name.as_str()));
+        let own_name = except.is_some_and(|old| old.matches(name.as_str()));
+        Ok(others || (!own_name && self.registry.is_claimed(name)?))
+    }
+}
+
+/// The workspace with this name, whatever its letter case.
+fn named(existing: Vec<Workspace>, name: &str) -> Result<Workspace, Error> {
+    existing
+        .into_iter()
+        .find(|w| w.name.matches(name))
+        .ok_or_else(|| Error::NoSuchWorkspace(name.to_string()))
+}
+
+/// Checks a main directory against the other workspaces: it is not one's main directory, and unless
+/// `nested` it is not inside one's. `except` is a workspace that is being moved.
+fn check_directory(
+    existing: &[Workspace],
+    dir: &Path,
+    nested: bool,
+    except: Option<&Name>,
+) -> Result<(), Error> {
+    let others = || existing.iter().filter(|w| Some(&w.name) != except);
+    if let Some(owner) = others().find(|w| w.dir == dir) {
+        return Err(Error::DirectoryTaken {
+            dir: dir.to_path_buf(),
+            workspace: owner.name.clone(),
+        });
+    }
+    if !nested {
+        for above in dir.ancestors().skip(1) {
+            if let Some(owner) = others().find(|w| w.dir == above) {
+                return Err(Error::InsideWorkspace {
+                    workspace: owner.name.clone(),
+                    dir: owner.dir.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}

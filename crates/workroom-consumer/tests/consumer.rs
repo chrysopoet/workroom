@@ -1,0 +1,114 @@
+//! A product that keeps data by workspace, as any product that adopts workroom will: it finds the
+//! workspace of the directory it runs in, holds it while it works, and writes in its data directory.
+//! A user then renames or deletes the workspace. Every step uses a library crate, never the command.
+
+use std::fs;
+use std::path::PathBuf;
+
+use workroom::{Error, Product};
+use workroom_fs::{FsDirectories, FsRegistry, Place};
+
+/// A home with a project below it, removed when it is dropped.
+struct Machine {
+    place: Place,
+}
+
+impl Machine {
+    fn new(label: &str) -> Machine {
+        let base =
+            std::env::temp_dir().join(format!("workroom-consumer-{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("home/project/src")).unwrap();
+        fs::create_dir_all(base.join("home/project/.git")).unwrap();
+        let base = fs::canonicalize(&base).unwrap();
+        Machine {
+            place: Place {
+                home: base.join("home"),
+                real_home: base.join("home"),
+                working_dir: base.join("home/project/src"),
+            },
+        }
+    }
+
+    fn project(&self) -> PathBuf {
+        self.place.home.join("project")
+    }
+
+    fn room(&self) -> workroom::Workroom<FsRegistry, FsDirectories> {
+        workroom_fs::workroom(&self.place)
+    }
+}
+
+impl Drop for Machine {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(self.place.home.parent().unwrap());
+    }
+}
+
+#[test]
+fn a_product_finds_its_workspace_holds_it_and_keeps_its_data_there() {
+    let machine = Machine::new("full");
+    let product = Product::parse("bench").unwrap();
+    let room = machine.room();
+
+    // No workspace yet: the product is told so, and may make one with a free name.
+    assert_eq!(
+        room.locate(&machine.place.working_dir),
+        Err(Error::NoWorkspace)
+    );
+    let dir = room.find_main_dir(&machine.place.working_dir).unwrap();
+    let name = room.suggest(&dir).unwrap();
+    room.create(name.as_str(), &dir, false).unwrap();
+
+    // From any folder below the main directory it finds the same workspace.
+    let workspace = room.locate(&machine.place.working_dir).unwrap();
+    assert_eq!(workspace.dir, machine.project());
+    let hold = room.hold(&workspace.name, &product).unwrap();
+    let data = room.data_dir(&workspace.name, &product).unwrap();
+    fs::write(data.join("results"), "measured").unwrap();
+    assert_eq!(
+        data,
+        machine
+            .place
+            .home
+            .join(".chrysopoet/workspaces/project/bench")
+    );
+
+    // While the product works, the workspace is not renamed or deleted under it.
+    assert!(matches!(
+        room.rename(workspace.name.as_str(), "renamed"),
+        Err(Error::InUse { .. })
+    ));
+    drop(hold);
+
+    // Once it stops, the workspace moves as one, with the product's data.
+    room.rename(workspace.name.as_str(), "renamed").unwrap();
+    let renamed = room.locate(&machine.place.working_dir).unwrap();
+    let data = room.data_dir(&renamed.name, &product).unwrap();
+    assert_eq!(
+        fs::read_to_string(data.join("results")).unwrap(),
+        "measured"
+    );
+    room.delete("renamed").unwrap();
+    assert!(
+        machine.project().join("src").is_dir(),
+        "the project is untouched"
+    );
+}
+
+#[test]
+fn a_product_that_wants_its_own_name_for_a_workspace_is_refused_when_it_is_taken() {
+    let machine = Machine::new("taken");
+    let room = machine.room();
+    room.create("project", &machine.project(), false).unwrap();
+    let other = machine.place.home.join("other");
+    fs::create_dir_all(&other).unwrap();
+    assert_eq!(
+        room.create("Project", &other, false),
+        Err(Error::NameTaken("Project".into()))
+    );
+    assert_eq!(
+        room.suggest(&machine.project()).unwrap().as_str(),
+        "project-2"
+    );
+}

@@ -1,0 +1,13 @@
+[package]
+name = "workroom-fs"
+description = "The file-system adapter of workroom: workspace folders, their records and their locks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+workroom = { path = "../workroom" }
+
+[dev-dependencies]
+workroom-testkit = { path = "../workroom-testkit" }
