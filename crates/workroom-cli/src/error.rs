@@ -60,6 +60,7 @@ error_codes! {
     CliError::Workroom(Error::DirectoryTaken { .. }) => "directory_taken", CliError::Workroom(Error::DirectoryTaken { dir: "x".into(), workspace: name() });
     CliError::Workroom(Error::InsideWorkspace { .. }) => "inside_workspace", CliError::Workroom(Error::InsideWorkspace { workspace: name(), dir: "x".into() });
     CliError::Workroom(Error::NoSuchDirectory(_)) => "no_such_directory", CliError::Workroom(Error::NoSuchDirectory("x".into()));
+    CliError::Workroom(Error::RefusedDirectory(_)) => "refused_directory", CliError::Workroom(Error::RefusedDirectory("/".into()));
     CliError::Workroom(Error::NotConfirmed(_)) => "not_confirmed", CliError::Workroom(Error::NotConfirmed(name()));
     CliError::Workroom(Error::InUse { .. }) => "in_use", CliError::Workroom(Error::InUse { workspace: name(), product: "x".into() });
     CliError::Workroom(Error::Unusable { .. }) => "unusable", CliError::Workroom(Error::unusable("x", &io::Error::other("x")));
@@ -93,6 +94,7 @@ fn next_step(error: &Error) -> &'static str {
         Error::NameTaken(_) => "; choose another name",
         Error::DirectoryTaken { .. } => "; see it with `workroom show`",
         Error::InUse { .. } => "; stop it and try again",
+        Error::RefusedDirectory(_) => "; run it in a project's folder, or name one with --dir",
         _ => "",
     }
 }

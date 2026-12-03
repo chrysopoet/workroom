@@ -46,6 +46,10 @@ pub trait Registry {
 
     /// Where the workspace folder of this name is, or would be.
     fn locate_folder(&self, name: &Name) -> PathBuf;
+
+    /// The folder that holds the data of every product, the workspaces among it. No main directory
+    /// is inside it, so a workspace never claims the data of another.
+    fn locate_data_root(&self) -> PathBuf;
 }
 
 /// What the file system says about a directory.

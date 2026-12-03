@@ -21,6 +21,7 @@
                 "directory_taken",
                 "inside_workspace",
                 "no_such_directory",
+                "refused_directory",
                 "not_confirmed",
                 "in_use",
                 "unusable"

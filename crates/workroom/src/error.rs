@@ -39,6 +39,10 @@ pub enum Error {
     },
     /// The path is not a directory that exists.
     NoSuchDirectory(PathBuf),
+    /// The directory is never a main directory: it is the root of the file system, the home
+    /// directory, or inside the folder that holds every product's data. A workspace there would claim
+    /// every folder below it.
+    RefusedDirectory(PathBuf),
     /// The user did not confirm deleting this workspace.
     NotConfirmed(Name),
     /// A running product holds the workspace, so it is not renamed or deleted.
@@ -95,6 +99,11 @@ impl fmt::Display for Error {
             Self::NoSuchDirectory(path) => {
                 write!(f, "'{}' is not a directory that exists", path.display())
             }
+            Self::RefusedDirectory(path) => write!(
+                f,
+                "'{}' cannot be the main directory of a workspace: it is the root of the file system, the home directory, or inside the folder of the products' data",
+                path.display()
+            ),
             Self::NotConfirmed(name) => {
                 write!(f, "workspace '{name}' was not deleted: the name was not confirmed")
             }
