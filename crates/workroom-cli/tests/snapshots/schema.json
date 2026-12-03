@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "error": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "description": "Stable. Scripts match this, never the message.",
+              "enum": [
+                "usage",
+                "prompt",
+                "no_terminal",
+                "no_home",
+                "no_workspace",
+                "no_such_workspace",
+                "name_taken",
+                "invalid_name",
+                "invalid_product",
+                "directory_taken",
+                "inside_workspace",
+                "no_such_directory",
+                "not_confirmed",
+                "in_use",
+                "unusable"
+              ]
+            },
+            "message": {
+              "description": "For people; its wording may change.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
+    "workspace": {
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "description": "The real path of the main directory.",
+          "type": "string"
+        },
+        "exists": {
+          "description": "Whether the main directory still exists.",
+          "type": "boolean"
+        },
+        "folder": {
+          "description": "The workspace folder, which holds the data directory of each product.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The workspace name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "dir",
+        "exists",
+        "folder"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Every --json output of workroom. Each output schema lives under outputs; its definitions are in $defs. No command reads input.",
+  "input": {},
+  "outputs": {
+    "delete": {
+      "$ref": "#/$defs/workspace"
+    },
+    "error": {
+      "$ref": "#/$defs/error"
+    },
+    "init": {
+      "$ref": "#/$defs/workspace"
+    },
+    "list": {
+      "additionalProperties": false,
+      "properties": {
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/workspace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspaces"
+      ],
+      "type": "object"
+    },
+    "move": {
+      "$ref": "#/$defs/workspace"
+    },
+    "rename": {
+      "additionalProperties": false,
+      "properties": {
+        "old": {
+          "type": "string"
+        },
+        "workspace": {
+          "$ref": "#/$defs/workspace"
+        }
+      },
+      "required": [
+        "old",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "show": {
+      "$ref": "#/$defs/workspace"
+    }
+  },
+  "title": "workroom JSON interface"
+}
