@@ -6,7 +6,7 @@ The `workroom` command. It parses arguments, calls [`workroom`](../workroom/READ
 
 | Command | Does |
 |---|---|
-| `init` | Creates the workspace of this directory. The main directory is the nearest one upwards with a `.git`, never the home directory, else this one; `--dir` gives another. The name comes from `--name`, or a prompt that offers a free one. `--nested` allows a directory inside another workspace |
+| `init` | Creates the workspace of this directory. The main directory is the nearest one upwards with a `.git`, never the home directory, else this one; `--dir` gives another. The name comes from `--name`, or a prompt that offers a free one. `--nested` allows a directory inside another workspace. The root, the home directory and anything inside `~/.chrysopoet` are refused (`refused_directory`) |
 | `list` | Every workspace and its main directory; a directory that no longer exists is marked `(missing)` |
 | `show [NAME]` | One workspace: by default, the one this directory belongs to |
 | `move NAME` | Points a workspace at another main directory: `--dir`, or the one `init` would find from here |

@@ -184,6 +184,10 @@ impl Registry for MemoryRegistry {
     fn locate_folder(&self, name: &Name) -> PathBuf {
         Path::new(MEMORY_ROOT).join(name.as_str())
     }
+
+    fn locate_data_root(&self) -> PathBuf {
+        PathBuf::from(MEMORY_ROOT)
+    }
 }
 
 /// A file system of directories, links and repositories, described by the test.

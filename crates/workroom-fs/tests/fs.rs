@@ -137,6 +137,20 @@ fn the_home_directory_is_never_proposed_and_a_git_file_marks_a_root() {
 }
 
 #[test]
+fn nothing_in_the_folder_of_the_products_data_is_a_main_directory() {
+    let scratch = Scratch::new("products-root");
+    let home = scratch.dir("home");
+    let own = scratch.dir("home/.chrysopoet/ledgerbook");
+    let room = Workroom::new(FsRegistry::for_home(&home), FsDirectories, home.clone());
+    assert_eq!(
+        room.create("x", &own, true),
+        Err(Error::RefusedDirectory(own.clone()))
+    );
+    let project = scratch.dir("home/projects/x");
+    assert!(room.create("x", &project, false).is_ok());
+}
+
+#[test]
 fn a_file_is_not_a_directory() {
     let scratch = Scratch::new("file");
     let file = scratch.0.join("a-file");

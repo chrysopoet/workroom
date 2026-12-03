@@ -89,10 +89,12 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
 
     /// Creates a workspace named `name` for the main directory `dir`. The name must be valid and not
     /// taken, whatever its letter case. A directory has one workspace, and, unless `nested`, is not
-    /// inside another one. A refusal changes nothing.
+    /// inside another one. The root of the file system, the home directory and the folder of the
+    /// products' data are refused. A refusal changes nothing.
     pub fn create(&self, name: &str, dir: &Path, nested: bool) -> Result<Details, Error> {
         let name = Name::parse(name)?;
         let dir = self.directories.resolve(dir)?;
+        self.refuse_if_never_main(&dir)?;
         let existing = self.registry.list()?;
         check_directory(&existing, &dir, nested, None)?;
         if self.is_used(&existing, &name, None)? {
@@ -140,6 +142,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
         if found.dir == dir {
             return Ok(self.details(found));
         }
+        self.refuse_if_never_main(&dir)?;
         check_directory(&existing, &dir, nested, Some(&found.name))?;
         let moved = Workspace {
             name: found.name,
@@ -199,6 +202,18 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
             dir_exists: self.directories.exists(&workspace.dir),
             workspace,
         }
+    }
+
+    /// Refuses a directory that is never a main directory: the root of the file system, the home
+    /// directory, or one inside the folder of the products' data.
+    fn refuse_if_never_main(&self, dir: &Path) -> Result<(), Error> {
+        let data_root = self.registry.locate_data_root();
+        // The data root may be reached through a link, as the home directory may be.
+        let data_root = self.directories.resolve(&data_root).unwrap_or(data_root);
+        if dir.parent().is_none() || dir == self.home || dir.starts_with(&data_root) {
+            return Err(Error::RefusedDirectory(dir.to_path_buf()));
+        }
+        Ok(())
     }
 
     fn refuse_if_held(&self, name: &Name) -> Result<(), Error> {

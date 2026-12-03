@@ -24,6 +24,7 @@ let room = workroom_fs::workroom(&place);     // the workspaces of that home
 - **A hold** is a shared lock on `in-use`, so several programs hold one workspace at once. A rename or a delete tries an exclusive lock on each product's `in-use`, and is refused when one is held. The system releases a lock when its holder stops or dies. The file and the lock are the whole protocol, so a program in another language can hold a workspace too.
 - **The folders are for their owner only** (mode 700) on systems that have such a mode.
 - **The home directory** is the user's home on every system, as the standard library finds it.
+- **The folder of the products' data** is `~/.chrysopoet`: no main directory is inside it. A registry made with `FsRegistry::new(root)` uses `root` for it.
 
 ## Test
 

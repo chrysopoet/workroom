@@ -74,6 +74,41 @@ fn the_home_directory_is_never_proposed() {
 }
 
 #[test]
+fn the_root_the_home_and_the_data_folder_are_never_a_main_directory() {
+    let data = format!("{}/ledgerbook", workroom_testkit::MEMORY_ROOT);
+    let (room, registry) = room(dirs(&["/", workroom_testkit::MEMORY_ROOT, &data]));
+    for dir in ["/", HOME, workroom_testkit::MEMORY_ROOT, data.as_str()] {
+        assert_eq!(
+            room.create("refused", Path::new(dir), true),
+            Err(Error::RefusedDirectory(PathBuf::from(dir))),
+            "{dir}"
+        );
+    }
+    assert!(registry.list().unwrap().is_empty());
+}
+
+#[test]
+fn a_workspace_is_not_moved_to_a_refused_directory() {
+    let (room, _) = room(dirs(&["/w/app"]));
+    room.create("app", Path::new("/w/app"), false).unwrap();
+    assert_eq!(
+        room.move_to("app", Path::new(HOME), false),
+        Err(Error::RefusedDirectory(PathBuf::from(HOME)))
+    );
+    assert_eq!(
+        room.show("app").unwrap().workspace.dir,
+        PathBuf::from("/w/app")
+    );
+}
+
+#[test]
+fn a_folder_in_the_home_directory_is_a_main_directory() {
+    let notes = format!("{HOME}/notes");
+    let (room, _) = room(dirs(&[&notes]));
+    assert!(room.create("notes", Path::new(&notes), false).is_ok());
+}
+
+#[test]
 fn a_suggestion_is_the_directory_name_made_safe() {
     let (room, _) = room(dirs(&["/w/My App"]));
     assert_eq!(room.suggest(Path::new("/w/My App")), Ok(name("My-App")));

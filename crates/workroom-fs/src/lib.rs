@@ -23,26 +23,40 @@ pub const RECORD_FILE: &str = "workspace";
 /// The file in a product's data directory that the product locks while it holds the workspace.
 pub const IN_USE_FILE: &str = "in-use";
 
+/// The folder of every product's data: `<home>/.chrysopoet`.
+pub fn products_root(home: &Path) -> PathBuf {
+    home.join(".chrysopoet")
+}
+
 /// Where every workspace folder is: `<home>/.chrysopoet/workspaces`.
 pub fn data_root(home: &Path) -> PathBuf {
-    home.join(".chrysopoet").join("workspaces")
+    products_root(home).join("workspaces")
 }
 
 /// The workspaces kept as folders below one root.
 #[derive(Debug, Clone)]
 pub struct FsRegistry {
     root: PathBuf,
+    products_root: PathBuf,
 }
 
 impl FsRegistry {
-    /// The workspaces kept below `root`. Nothing is made until a workspace is created.
+    /// The workspaces kept below `root`, which is also the folder no main directory may be in.
+    /// Nothing is made until a workspace is created.
     pub fn new(root: PathBuf) -> Self {
-        FsRegistry { root }
+        FsRegistry {
+            products_root: root.clone(),
+            root,
+        }
     }
 
-    /// The workspaces of a home directory, below [`data_root`].
+    /// The workspaces of a home directory, below [`data_root`]. No main directory may be in
+    /// [`products_root`].
     pub fn for_home(home: &Path) -> Self {
-        Self::new(data_root(home))
+        FsRegistry {
+            root: data_root(home),
+            products_root: products_root(home),
+        }
     }
 
     /// The folder that holds every workspace folder.
@@ -249,6 +263,10 @@ impl Registry for FsRegistry {
 
     fn locate_folder(&self, name: &Name) -> PathBuf {
         self.root.join(name.as_str())
+    }
+
+    fn locate_data_root(&self) -> PathBuf {
+        self.products_root.clone()
     }
 }
 

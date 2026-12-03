@@ -295,6 +295,24 @@ fn every_refusal_of_init_has_its_code_and_creates_nothing() {
 }
 
 #[test]
+fn init_in_the_home_directory_or_the_data_folder_is_refused() {
+    let machine = Machine::new("refused");
+    let data = machine.dir("home/.chrysopoet/ledgerbook");
+    for cwd in [&machine.home, &data] {
+        assert_eq!(
+            json_error(&machine.run_in(cwd, &["--json", "init", "--name", "x"]), 2),
+            "refused_directory",
+            "{}",
+            cwd.display()
+        );
+    }
+    let text = machine.run_in(&machine.home, &["init", "--name", "x"]);
+    assert!(stderr(&text).contains("--dir"), "{}", stderr(&text));
+    let listed = json_ok(&machine.run(&["--json", "list"]), "list");
+    assert!(listed["workspaces"].as_array().unwrap().is_empty());
+}
+
+#[test]
 fn the_message_says_what_to_do_next() {
     let machine = Machine::new("next");
     let output = machine.run(&["show"]);
