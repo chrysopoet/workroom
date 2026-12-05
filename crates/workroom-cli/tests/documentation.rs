@@ -35,7 +35,7 @@ fn every_component_has_a_readme_that_the_main_readme_links() {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names.len(), 5, "found {names:?}");
+    assert_eq!(names.len(), 6, "found {names:?}");
     for name in names {
         let readme = repository().join("crates").join(&name).join("README.md");
         let text = fs::read_to_string(&readme)

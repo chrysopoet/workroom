@@ -12,9 +12,10 @@ fn allowed(crate_name: &str) -> &'static [&'static str] {
         "workroom" => &[],
         "workroom-fs" => &["workroom"],
         "workroom-testkit" => &["workroom"],
+        "workroom-prompt" => &["workroom"],
         // A stand-in for a product that depends on workroom: its tests do the using.
         "workroom-consumer" => &[],
-        "workroom-cli" => &["workroom", "workroom-fs"],
+        "workroom-cli" => &["workroom", "workroom-fs", "workroom-prompt"],
         other => panic!("crate '{other}' has no dependency rule; add one with its ADR"),
     }
 }
@@ -59,7 +60,7 @@ fn every_workroom_crate_depends_only_on_its_allowed_crates() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 5, "every crate in crates/ must have a rule");
+    assert_eq!(checked, 6, "every crate in crates/ must have a rule");
 }
 
 #[test]

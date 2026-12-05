@@ -1919,6 +1919,7 @@ dependencies = [
  "serde_json",
  "workroom",
  "workroom-fs",
+ "workroom-prompt",
 ]
 
 [[package]]
@@ -1931,6 +1932,14 @@ dependencies = [
 
 [[package]]
 name = "workroom-fs"
+version = "0.1.0"
+dependencies = [
+ "workroom",
+ "workroom-testkit",
+]
+
+[[package]]
+name = "workroom-prompt"
 version = "0.1.0"
 dependencies = [
  "workroom",

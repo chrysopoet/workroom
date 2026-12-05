@@ -4,7 +4,6 @@
 //! scripts, and prompts only on a terminal.
 
 mod error;
-mod interact;
 mod output;
 mod schema;
 
@@ -14,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use workroom::{Directories, Error, Workroom};
+use workroom::{Error, Workroom};
 use workroom_fs::{FsDirectories, FsRegistry, Place};
 
 use error::CliError;
@@ -56,15 +55,17 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create the workspace for this directory, with a unique name. The main directory is the
-    /// nearest directory upwards with a .git, or this directory when there is none; the suggested
-    /// name is the main directory's, made unique.
+    /// Create the workspace for this directory, with a unique name. The proposed main directory is
+    /// the nearest directory upwards with a .git, or this directory when there is none; the suggested
+    /// name is the main directory's, made unique. On a terminal, each one not given is asked, with
+    /// the proposal as its default.
     Init {
         /// The workspace name. Without it, the suggestion is shown and you can type another name.
         /// Needed when there is no terminal to ask on.
         #[arg(long)]
         name: Option<String>,
-        /// The main directory, instead of the one found from here.
+        /// The main directory. Without it, on a terminal, the proposed one is asked about when it is
+        /// not this directory; with no terminal, the proposed one is used.
         #[arg(long)]
         dir: Option<PathBuf>,
         /// Allow a directory that is inside another workspace.
@@ -246,7 +247,7 @@ fn run(command: Command) -> Result<Answer, CliError> {
                 if !interactive() {
                     return Err(CliError::NoTerminal("--yes"));
                 }
-                let typed = interact::confirm_by_typing(
+                let typed = workroom_prompt::confirm_deletion(
                     &mut io::stdin().lock(),
                     &mut io::stderr(),
                     found.workspace.name.as_str(),
@@ -263,8 +264,9 @@ fn run(command: Command) -> Result<Answer, CliError> {
     }
 }
 
-/// Creates a workspace: finds the main directory, takes the name from `--name` or from the answer to
-/// a prompt that offers a free one, and creates it. A refusal creates nothing.
+/// Creates a workspace (ADR 0003). On a terminal, workroom's questions ask for whatever was not
+/// given, with the proposal as each default. With no terminal, `--name` is needed and the main
+/// directory is `--dir` or the proposed one. A refusal creates nothing.
 fn init(
     room: &Room,
     place: &Place,
@@ -272,22 +274,23 @@ fn init(
     dir: Option<PathBuf>,
     nested: bool,
 ) -> Result<Answer, CliError> {
-    let dir = match dir {
-        Some(dir) => FsDirectories.resolve(&dir)?,
-        None => room.find_main_dir(&place.working_dir)?,
-    };
-    let name = match name {
-        Some(name) => name,
-        None if interactive() => {
-            let suggestion = room.suggest(&dir)?;
-            interact::ask_name(
-                &mut io::stdin().lock(),
-                &mut io::stderr(),
-                &dir,
-                suggestion.as_str(),
-            )?
-        }
-        None => return Err(CliError::NoTerminal("--name")),
+    let (dir, name) = if interactive() {
+        let choice = workroom_prompt::ask_new_workspace(
+            room,
+            &place.working_dir,
+            dir.as_deref(),
+            name.as_deref(),
+            &mut io::stdin().lock(),
+            &mut io::stderr(),
+        )?;
+        (choice.dir, choice.name)
+    } else {
+        let name = name.ok_or(CliError::NoTerminal("--name"))?;
+        let dir = match dir {
+            Some(dir) => dir,
+            None => room.propose(&place.working_dir)?.main_dir,
+        };
+        (dir, name)
     };
     Ok(output::created(&room.create(&name, &dir, nested)?))
 }

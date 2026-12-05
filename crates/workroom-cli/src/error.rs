@@ -105,6 +105,15 @@ impl From<Error> for CliError {
     }
 }
 
+impl From<workroom_prompt::AskError> for CliError {
+    fn from(error: workroom_prompt::AskError) -> Self {
+        match error {
+            workroom_prompt::AskError::Io(error) => Self::Prompt(error),
+            workroom_prompt::AskError::Workroom(error) => Self::Workroom(error),
+        }
+    }
+}
+
 impl From<io::Error> for CliError {
     fn from(error: io::Error) -> Self {
         Self::Prompt(error)

@@ -24,6 +24,32 @@ pub struct Renamed {
     pub details: Details,
 }
 
+/// The workspace that [`Workroom::propose`] offers for a directory: what a caller shows the user,
+/// or creates as it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    /// The real path of the directory it was proposed from.
+    pub start: PathBuf,
+    /// The main directory proposed: the nearest repository root above `start`, or `start`.
+    pub main_dir: PathBuf,
+    /// A name for `main_dir` that no workspace has.
+    pub name: Name,
+}
+
+/// What [`Workroom::locate_or_create`] found or made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located {
+    /// The workspace.
+    pub details: Details,
+    /// Whether this call created it.
+    pub created: bool,
+}
+
+/// How many times [`Workroom::locate_or_create`] tries again after another process created a
+/// workspace between its look and its create. Each try is one look and one create, so it is
+/// bounded.
+const CREATE_TRIES: usize = 3;
+
 /// The workspaces, and every rule for them. It is built from a [`Registry`], [`Directories`], and
 /// the real path of the home directory, which is never proposed as a main directory.
 pub struct Workroom<R, D> {
@@ -61,8 +87,10 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     }
 
     /// A name for a workspace whose main directory is `dir`, that no workspace has: the directory's
-    /// name made safe, or with `-2`, `-3` and so on added when that is taken.
+    /// name made safe, or with `-2`, `-3` and so on added when that is taken. `dir` is resolved
+    /// first, so `.` or a link is named after the folder it points to.
     pub fn suggest(&self, dir: &Path) -> Result<Name, Error> {
+        let dir = self.directories.resolve(dir)?;
         let base = Name::from_dir_name(
             &dir.file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -85,6 +113,51 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
             }
         }
         Err(Error::NameTaken(base.to_string()))
+    }
+
+    /// The workspace to offer for a directory with none: the main directory [`Workroom::find_main_dir`]
+    /// gives from `start`, and a free name for it. It changes nothing.
+    pub fn propose(&self, start: &Path) -> Result<Proposal, Error> {
+        let start = self.directories.resolve(start)?;
+        let main_dir = self.find_main_dir(&start)?;
+        let name = self.suggest(&main_dir)?;
+        Ok(Proposal {
+            start,
+            main_dir,
+            name,
+        })
+    }
+
+    /// The workspace `start` belongs to, as [`Workroom::locate`] finds it; when there is none, the
+    /// one [`Workroom::propose`] offers, created under every rule of [`Workroom::create`] and not
+    /// nested. When another process creates a workspace for the same directory, or takes the name,
+    /// between the look and the create, the look is made again, a bounded number of times.
+    pub fn locate_or_create(&self, start: &Path) -> Result<Located, Error> {
+        let mut last = Error::NoWorkspace;
+        for _ in 0..CREATE_TRIES {
+            match self.locate(start) {
+                Ok(workspace) => {
+                    return Ok(Located {
+                        details: self.details(workspace),
+                        created: false,
+                    })
+                }
+                Err(Error::NoWorkspace) => {}
+                Err(other) => return Err(other),
+            }
+            let proposal = self.propose(start)?;
+            match self.create(proposal.name.as_str(), &proposal.main_dir, false) {
+                Ok(details) => {
+                    return Ok(Located {
+                        details,
+                        created: true,
+                    })
+                }
+                Err(error @ (Error::NameTaken(_) | Error::DirectoryTaken { .. })) => last = error,
+                Err(other) => return Err(other),
+            }
+        }
+        Err(last)
     }
 
     /// Creates a workspace named `name` for the main directory `dir`. The name must be valid and not
