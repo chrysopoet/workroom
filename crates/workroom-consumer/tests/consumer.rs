@@ -51,14 +51,13 @@ fn a_product_finds_its_workspace_holds_it_and_keeps_its_data_there() {
     let product = Product::parse("bench").unwrap();
     let room = machine.room();
 
-    // No workspace yet: the product is told so, and may make one with a free name.
+    // No workspace yet: the product is told so, and makes the proposed one on first use.
     assert_eq!(
         room.locate(&machine.place.working_dir),
         Err(Error::NoWorkspace)
     );
-    let dir = room.find_main_dir(&machine.place.working_dir).unwrap();
-    let name = room.suggest(&dir).unwrap();
-    room.create(name.as_str(), &dir, false).unwrap();
+    let made = room.locate_or_create(&machine.place.working_dir).unwrap();
+    assert!(made.created);
 
     // From any folder below the main directory it finds the same workspace.
     let workspace = room.locate(&machine.place.working_dir).unwrap();
@@ -111,4 +110,34 @@ fn a_product_that_wants_its_own_name_for_a_workspace_is_refused_when_it_is_taken
         room.suggest(&machine.project()).unwrap().as_str(),
         "project-2"
     );
+}
+
+#[test]
+fn products_starting_at_once_make_one_workspace() {
+    let machine = Machine::new("race");
+    let start = machine.place.working_dir.clone();
+    let place = machine.place.clone();
+    let made: Vec<bool> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..8)
+            .map(|_| {
+                let place = place.clone();
+                let start = start.clone();
+                scope.spawn(move || {
+                    workroom_fs::workroom(&place)
+                        .locate_or_create(&start)
+                        .expect("found or made")
+                        .created
+                })
+            })
+            .collect();
+        workers.into_iter().map(|w| w.join().unwrap()).collect()
+    });
+    assert_eq!(
+        made.iter().filter(|created| **created).count(),
+        1,
+        "{made:?}"
+    );
+    let all = machine.room().list().unwrap();
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(all[0].workspace.dir, machine.project());
 }

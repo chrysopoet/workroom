@@ -65,8 +65,12 @@ impl Machine {
 
     /// Runs the command as if on a terminal, with `answer` typed.
     fn answer(&self, args: &[&str], answer: &str) -> Output {
+        self.answer_in(&self.project, args, answer)
+    }
+
+    fn answer_in(&self, cwd: &Path, args: &[&str], answer: &str) -> Output {
         let mut child = self
-            .command(&self.project, args)
+            .command(cwd, args)
             .env("WORKROOM_ASSUME_TERMINAL", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -220,6 +224,48 @@ fn init_on_a_terminal_offers_a_free_name() {
         "{}",
         stderr(&output)
     );
+}
+
+#[test]
+fn init_in_a_subfolder_asks_for_the_main_directory_with_the_repository_as_default() {
+    let machine = Machine::new("subfolder");
+    let src = machine.project.join("src");
+    let output = machine.answer_in(&src, &["--json", "init"], "\n\n");
+    let created = json_ok(&output, "init");
+    assert_eq!(created["dir"], machine.project.to_string_lossy().as_ref());
+    assert_eq!(created["name"], "anvil");
+    let prompt = stderr(&output);
+    assert!(
+        prompt.contains(&format!(
+            "Main directory [{}] ('.' for {}, or a path): ",
+            machine.project.display(),
+            src.display()
+        )),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn init_in_a_subfolder_takes_that_folder_when_the_answer_is_a_dot() {
+    let machine = Machine::new("dot");
+    let src = machine.project.join("src");
+    let created = json_ok(
+        &machine.answer_in(&src, &["--json", "init", "--name", "inner"], ".\n"),
+        "init",
+    );
+    assert_eq!(created["dir"], src.to_string_lossy().as_ref());
+    assert_eq!(created["name"], "inner");
+}
+
+#[test]
+fn init_with_no_terminal_in_a_subfolder_uses_the_repository_and_says_so() {
+    let machine = Machine::new("script-subfolder");
+    let src = machine.project.join("src");
+    let created = json_ok(
+        &machine.run_in(&src, &["--json", "init", "--name", "anvil"]),
+        "init",
+    );
+    assert_eq!(created["dir"], machine.project.to_string_lossy().as_ref());
 }
 
 #[test]

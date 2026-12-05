@@ -4,6 +4,7 @@ members = [
     "crates/workroom",
     "crates/workroom-fs",
     "crates/workroom-testkit",
+    "crates/workroom-prompt",
     "crates/workroom-consumer",
     "crates/workroom-cli",
 ]

@@ -14,7 +14,7 @@ mod room;
 pub use error::Error;
 pub use name::{Name, Product, MAX_NAME_LEN, RECORD_FOLDER};
 pub use port::{Directories, Registry};
-pub use room::{Details, Renamed, Workroom};
+pub use room::{Details, Located, Proposal, Renamed, Workroom};
 
 use std::path::PathBuf;
 

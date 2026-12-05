@@ -14,6 +14,7 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use workroom::{Directories, Error, Name, Product, Registry, Workroom, Workspace, RECORD_FOLDER};
 
@@ -145,7 +146,7 @@ impl Registry for FsRegistry {
         // something in it.
         let pending = self
             .root
-            .join(format!(".pending-{name}-{}", std::process::id()));
+            .join(format!(".pending-{name}-{}", unique_suffix()));
         let _ = fs::remove_dir_all(&pending);
         let record_dir = pending.join(RECORD_FOLDER);
         let built = create_private_dir(&pending, false)
@@ -196,7 +197,7 @@ impl Registry for FsRegistry {
         // workspace.
         let doomed = self
             .root
-            .join(format!(".deleting-{name}-{}", std::process::id()));
+            .join(format!(".deleting-{name}-{}", unique_suffix()));
         fs::rename(&folder, &doomed).map_err(|e| Error::unusable(&folder, &e))?;
         fs::remove_dir_all(&doomed).map_err(|e| Error::unusable(&doomed, &e))
     }
@@ -272,6 +273,18 @@ impl Registry for FsRegistry {
 
 /// Creates a directory that only its owner can use, on systems that have such a mode. With
 /// `recursive`, every missing directory above it is made the same way.
+/// A suffix no other call uses at the same time, in this process or another: the process id and a
+/// count of the calls in this process. A folder named by the process id alone was shared by two
+/// threads creating at once, and one removed the other's.
+fn unique_suffix() -> String {
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{}-{}",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 fn create_private_dir(path: &Path, recursive: bool) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(recursive);

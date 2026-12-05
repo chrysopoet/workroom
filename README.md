@@ -21,6 +21,7 @@ Each product keeps its data for the project in `~/.chrysopoet/workspaces/anvil/<
 |---|---|
 | [`workroom`](crates/workroom/README.md) | The core: names, rules, and the ports it needs |
 | [`workroom-fs`](crates/workroom-fs/README.md) | Workspace folders, their records and their locks |
+| [`workroom-prompt`](crates/workroom-prompt/README.md) | The questions asked on a terminal: a new workspace's main directory and name, and confirming a deletion |
 | [`workroom-cli`](crates/workroom-cli/README.md) | The `workroom` command |
 | [`workroom-testkit`](crates/workroom-testkit/README.md) | An in-memory registry, fake directories, and the registry contract |
 | [`workroom-consumer`](crates/workroom-consumer/README.md) | A test of using workroom as another product would |

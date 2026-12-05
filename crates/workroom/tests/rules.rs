@@ -110,7 +110,7 @@ fn a_folder_in_the_home_directory_is_a_main_directory() {
 
 #[test]
 fn a_suggestion_is_the_directory_name_made_safe() {
-    let (room, _) = room(dirs(&["/w/My App"]));
+    let (room, _) = room(dirs(&["/w/My App", "/w/%%%", "/"]));
     assert_eq!(room.suggest(Path::new("/w/My App")), Ok(name("My-App")));
     assert_eq!(room.suggest(Path::new("/w/%%%")), Ok(name("workspace")));
     assert_eq!(room.suggest(Path::new("/")), Ok(name("workspace")));
@@ -488,4 +488,146 @@ fn hold_makes_the_data_directory_and_needs_a_workspace() {
         room.data_dir(&name("app"), &product("bench")),
         Ok(PathBuf::from("/memory/app/bench"))
     );
+}
+
+// Proposing, and making a workspace on first use (ADR 0003).
+
+#[test]
+fn a_proposal_is_the_repository_root_with_a_free_name() {
+    let dirs = FakeDirectories::new()
+        .with_repository("/w/mono")
+        .with_dir("/w/mono/services/api")
+        .with_dir("/elsewhere/mono");
+    let (room, _) = room(dirs);
+    room.create("mono", Path::new("/elsewhere/mono"), false)
+        .unwrap();
+    let proposal = room.propose(Path::new("/w/mono/services/api")).unwrap();
+    assert_eq!(proposal.start, PathBuf::from("/w/mono/services/api"));
+    assert_eq!(proposal.main_dir, PathBuf::from("/w/mono"));
+    assert_eq!(proposal.name, name("mono-2"));
+    assert_eq!(names(&room), ["mono"], "a proposal changes nothing");
+}
+
+#[test]
+fn a_suggestion_follows_a_link_to_its_folder() {
+    let dirs = dirs(&["/w/anvil"]).with_link("/l/other", "/w/anvil");
+    let (room, _) = room(dirs);
+    assert_eq!(room.suggest(Path::new("/l/other")), Ok(name("anvil")));
+}
+
+#[test]
+fn locate_or_create_makes_the_proposal_once_and_then_finds_it() {
+    let dirs = FakeDirectories::new()
+        .with_repository("/w/anvil")
+        .with_dir("/w/anvil/src");
+    let (room, _) = room(dirs);
+    let first = room.locate_or_create(Path::new("/w/anvil/src")).unwrap();
+    assert!(first.created);
+    assert_eq!(first.details.workspace.name, name("anvil"));
+    assert_eq!(first.details.workspace.dir, PathBuf::from("/w/anvil"));
+    let second = room.locate_or_create(Path::new("/w/anvil")).unwrap();
+    assert!(!second.created);
+    assert_eq!(second.details, first.details);
+    assert_eq!(names(&room), ["anvil"]);
+}
+
+#[test]
+fn locate_or_create_inside_a_workspace_uses_it() {
+    let (room, _) = room(dirs(&["/w/anvil/src/deep"]));
+    room.create("mine", Path::new("/w/anvil"), false).unwrap();
+    let found = room
+        .locate_or_create(Path::new("/w/anvil/src/deep"))
+        .unwrap();
+    assert!(!found.created);
+    assert_eq!(found.details.workspace.name, name("mine"));
+}
+
+#[test]
+fn locate_or_create_refuses_what_create_refuses_and_makes_nothing() {
+    let (room, _) = room(dirs(&["/w"]));
+    assert!(matches!(
+        room.locate_or_create(Path::new(HOME)),
+        Err(Error::RefusedDirectory(_))
+    ));
+    assert!(matches!(
+        room.locate_or_create(Path::new("/w/missing")),
+        Err(Error::NoSuchDirectory(_))
+    ));
+    assert!(names(&room).is_empty());
+}
+
+/// A registry where another process creates a workspace just before the first create.
+struct Racing {
+    inner: MemoryRegistry,
+    first: std::cell::RefCell<Option<workroom::Workspace>>,
+}
+
+impl Registry for Racing {
+    type Hold = <MemoryRegistry as Registry>::Hold;
+    fn list(&self) -> Result<Vec<workroom::Workspace>, Error> {
+        self.inner.list()
+    }
+    fn is_claimed(&self, name: &Name) -> Result<bool, Error> {
+        self.inner.is_claimed(name)
+    }
+    fn create(&self, workspace: &workroom::Workspace) -> Result<(), Error> {
+        if let Some(other) = self.first.borrow_mut().take() {
+            self.inner.create(&other)?;
+        }
+        self.inner.create(workspace)
+    }
+    fn set_dir(&self, workspace: &workroom::Workspace) -> Result<(), Error> {
+        self.inner.set_dir(workspace)
+    }
+    fn rename(&self, old: &Name, new: &Name) -> Result<(), Error> {
+        self.inner.rename(old, new)
+    }
+    fn remove(&self, name: &Name) -> Result<(), Error> {
+        self.inner.remove(name)
+    }
+    fn find_holder(&self, name: &Name) -> Result<Option<String>, Error> {
+        self.inner.find_holder(name)
+    }
+    fn hold(&self, name: &Name, product: &Product) -> Result<Self::Hold, Error> {
+        self.inner.hold(name, product)
+    }
+    fn open_data_dir(&self, name: &Name, product: &Product) -> Result<PathBuf, Error> {
+        self.inner.open_data_dir(name, product)
+    }
+    fn locate_folder(&self, name: &Name) -> PathBuf {
+        self.inner.locate_folder(name)
+    }
+    fn locate_data_root(&self) -> PathBuf {
+        self.inner.locate_data_root()
+    }
+}
+
+fn racing_room(other: &str, other_dir: &str) -> Workroom<Racing, FakeDirectories> {
+    let registry = Racing {
+        inner: MemoryRegistry::new(),
+        first: std::cell::RefCell::new(Some(workroom::Workspace {
+            name: name(other),
+            dir: PathBuf::from(other_dir),
+        })),
+    };
+    let dirs = dirs(&["/w/anvil", "/x/anvil", HOME]);
+    Workroom::new(registry, dirs, PathBuf::from(HOME))
+}
+
+#[test]
+fn a_workspace_made_meanwhile_for_the_same_directory_is_found() {
+    let room = racing_room("anvil", "/w/anvil");
+    let found = room.locate_or_create(Path::new("/w/anvil")).unwrap();
+    assert!(!found.created);
+    assert_eq!(found.details.workspace.name, name("anvil"));
+    assert_eq!(room.list().unwrap().len(), 1);
+}
+
+#[test]
+fn a_name_taken_meanwhile_by_another_directory_gets_the_next_free_one() {
+    let room = racing_room("anvil", "/x/anvil");
+    let made = room.locate_or_create(Path::new("/w/anvil")).unwrap();
+    assert!(made.created);
+    assert_eq!(made.details.workspace.name, name("anvil-2"));
+    assert_eq!(made.details.workspace.dir, PathBuf::from("/w/anvil"));
 }
