@@ -117,6 +117,20 @@ fn a_suggestion_is_the_directory_name_made_safe() {
 }
 
 #[test]
+fn a_name_suggested_from_a_text_needs_no_folder_and_is_made_safe_and_free() {
+    let (room, registry) = room(dirs(&["/a/app"]));
+    room.create("app", Path::new("/a/app"), false).unwrap();
+    registry.claim("app-workspace");
+    assert_eq!(room.suggest_name("My App"), Ok(name("My-App")));
+    assert_eq!(room.suggest_name("app"), Ok(name("app-2")));
+    assert_eq!(
+        room.suggest_name("app-workspace"),
+        Ok(name("app-workspace-2"))
+    );
+    assert_eq!(room.suggest_name("%%%"), Ok(name("workspace")));
+}
+
+#[test]
 fn a_taken_name_gets_a_free_one_from_suggest() {
     let (room, registry) = room(dirs(&["/a/app", "/b/app", "/c/App"]));
     room.create("app", Path::new("/a/app"), false).unwrap();

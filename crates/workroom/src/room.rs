@@ -91,11 +91,18 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     /// first, so `.` or a link is named after the folder it points to.
     pub fn suggest(&self, dir: &Path) -> Result<Name, Error> {
         let dir = self.directories.resolve(dir)?;
-        let base = Name::from_dir_name(
+        self.suggest_name(
             &dir.file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-        );
+        )
+    }
+
+    /// A name made from `base`, as from a folder's name, that no workspace has: `base` made safe,
+    /// or with `-2`, `-3` and so on added when that is taken (ADR 0004). It reads no folder. For a
+    /// product that makes the base itself.
+    pub fn suggest_name(&self, base: &str) -> Result<Name, Error> {
+        let base = Name::from_dir_name(base);
         let existing = self.registry.list()?;
         // Each workspace takes at most one candidate, and a few more allow for folders left by a
         // crash, so the search is bounded.

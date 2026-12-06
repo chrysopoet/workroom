@@ -16,6 +16,7 @@ let data = room.data_dir(&workspace.name, &product)?;  // ~/.chrysopoet/workspac
 |---|---|
 | `find_main_dir(start)` | The main directory to propose: the nearest repository root upwards, never the home directory, else `start` |
 | `suggest(dir)` | A name for `dir` that no workspace has: the name of the folder it resolves to, made safe, with `-2`, `-3` added when taken |
+| `suggest_name(base)` | The same from a text: `base` made safe, with `-2`, `-3` added when taken. No folder is read ([ADR 0004](../../docs/adr/0004-a-name-suggested-from-a-text.md)) |
 | `propose(start)` | The workspace to offer for `start`: its real path, the main directory `find_main_dir` gives, and a free name. Changes nothing |
 | `locate_or_create(start)` | The workspace `start` belongs to, or the proposal created, not nested; says whether it created it. Another process creating meanwhile is found, not an error |
 | `create(name, dir, nested)` | Creates a workspace. Refuses a directory that is never a main directory (see Rules) |
