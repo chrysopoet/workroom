@@ -1,40 +1,59 @@
 # workroom
 
-Workspaces. The room where one project's work is done: where its data is kept, and how any program finds it.
+Gives each project one workspace: one name that every product uses, and a folder where each product keeps its data for that project. It finds the workspace from any folder of the project, and lists, moves, renames and deletes it.
 
-Part of the [chrysopoet](https://github.com/chrysopoet) family. Stage: incubating ([ADR 0001](docs/adr/0001-workroom-product.md)).
+Part of the [chrysopoet](https://github.com/chrysopoet) family. Stage: incubating (the interface may still change).
 
-## Golden path
+## Why workroom
 
-A workspace gives a project one name in every product. Run this in the project's directory:
+- **One name for each project.** Every product finds the same workspace name for a project from any folder below its main directory.
+- **A data folder for each product.** A product asks for its folder in a workspace, and workroom makes it when it is first asked for.
+- **Protected while in use.** A rename or a delete is refused, and names the product, while a running product holds the workspace.
+- **Safe main directories.** The home directory, the root of the file system and the folder of the products' data cannot become a workspace's main directory.
+- **Created when needed.** A product can make a project's workspace the first time it needs one, and two products starting at once share a single workspace.
 
-```sh
-workroom init --name anvil      # the workspace of this repository
-workroom show                   # from here or any folder below it
-```
+### How it works
 
-Each product keeps its data for the project in `~/.chrysopoet/workspaces/anvil/<product>/`, and finds it with the library, from any folder of the project. `workroom list`, `move`, `rename` and `delete` manage workspaces.
+A workspace is a name and the main directory of a project, recorded in the user's data folder, with a folder beside the record for each product's data. A directory belongs to the workspace of the nearest main directory above it, and a directory inside another workspace needs an explicit choice. The rules are in [the core](crates/workroom/README.md), and the storage and its changes are in [the file-system adapter](crates/workroom-fs/README.md).
 
-## Parts
+A product that works in a workspace holds it with a lock that the system releases when the product stops or dies. A rename or a delete is refused while any product holds the workspace. The lock is a file, so a program written in any language can hold a workspace too. What a product keeps in its folder is its own: workroom never reads it. A product's use of the library is shown in [the consumer test](crates/workroom-consumer/README.md).
 
-| Component | Is |
-|---|---|
-| [`workroom`](crates/workroom/README.md) | The core: names, rules, and the ports it needs |
-| [`workroom-fs`](crates/workroom-fs/README.md) | Workspace folders, their records and their locks |
-| [`workroom-prompt`](crates/workroom-prompt/README.md) | The questions asked on a terminal: a new workspace's main directory and name, and confirming a deletion |
-| [`workroom-cli`](crates/workroom-cli/README.md) | The `workroom` command |
-| [`workroom-testkit`](crates/workroom-testkit/README.md) | An in-memory registry, fake directories, and the registry contract |
-| [`workroom-consumer`](crates/workroom-consumer/README.md) | A test of using workroom as another product would |
+## Quick start
 
-## Decisions
+### Install
 
-The design is recorded in [`docs/adr/`](docs/adr/). Start with [ADR 0001](docs/adr/0001-workroom-product.md).
-
-## Build and test
+You need Rust 1.89 or newer, with `cargo`. Runs on macOS, Linux and Windows. Its behaviour is verified on macOS; Linux is checked in a container, and Windows only under Wine.
 
 ```sh
+git clone https://github.com/chrysopoet/workroom
+cd workroom
 cargo install --path crates/workroom-cli    # puts `workroom` on your PATH
-cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-Every test needs only the machine: none needs a model or the internet. They are in the local 5-minute group on macOS, and in CI (Linux and Windows) when CI runs.
+### Use
+
+Run these at the root of a project, which is a folder with a `.git` in it.
+
+```sh
+workroom init --name anvil      # the workspace of this project
+workroom show                   # from here or from any folder below it
+```
+
+```text
+workspace 'anvil' created for /path/to/your/project
+folder: ~/.chrysopoet/workspaces/anvil
+```
+
+```text
+name: anvil
+main directory: /path/to/your/project
+folder: ~/.chrysopoet/workspaces/anvil
+```
+
+## Explore further
+
+- **Commands and formats:** `workroom --help` lists the commands, and `workroom schema` prints every `--json` output and every error code.
+- **Decisions:** the design is in [`docs/adr/`](docs/adr/), starting with [ADR 0001](docs/adr/0001-workroom-product.md).
+- **Crates:** each has its own README in [`crates/`](crates/): [core](crates/workroom/README.md), [file-system adapter](crates/workroom-fs/README.md), [terminal prompts](crates/workroom-prompt/README.md), [command](crates/workroom-cli/README.md), [test kit](crates/workroom-testkit/README.md), [consumer test](crates/workroom-consumer/README.md).
+
+## License
