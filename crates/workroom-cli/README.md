@@ -26,4 +26,4 @@ The `workroom` command. It parses arguments, calls [`workroom`](../workroom/READ
 
 ## Test
 
-End-to-end tests run the real binary against a scratch home. They check the exit codes, standard output and the `--json` shape of each command against the schema, the prompts, a held workspace, a closed output, and compare the whole `schema` document with a stored snapshot (`UPDATE_SNAPSHOTS=1` writes it after an intended change). A test reads each component's manifest and fails when one depends on a component it must not. A test runs the golden path of the main README.
+End-to-end tests run the real binary against a scratch home. They check the exit codes, standard output and the `--json` shape of each command against the schema, the prompts, a held workspace, a closed output, and compare the whole `schema` document with a stored snapshot (`UPDATE_SNAPSHOTS=1` writes it after an intended change). A test reads each component's manifest and fails when one depends on a component it must not. A test runs the Use example of the main README.
