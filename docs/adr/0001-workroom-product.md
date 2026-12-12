@@ -2,12 +2,14 @@
 number: 0001
 title: "workroom: workspaces for every product"
 type: decision
-status: Proposed
+status: Approved
 date: 2026-12-12
 amends: []
 needs: []
 ---
 # ADR 0001: workroom: workspaces for every product
+
+Approved by the owner on 2026-12-12.
 
 ## Context
 
