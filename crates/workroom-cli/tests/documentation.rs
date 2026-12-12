@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The most lines the main README may have. ADR 0004 sets the limit.
+/// The most lines the main README may have. ADR 0001 sets the limit.
 const MAX_MAIN_README_LINES: usize = 100;
 
 fn repository() -> PathBuf {

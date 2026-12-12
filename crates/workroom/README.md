@@ -16,7 +16,7 @@ let data = room.data_dir(&workspace.name, &product)?;  // ~/.chrysopoet/workspac
 |---|---|
 | `find_main_dir(start)` | The main directory to propose: the nearest repository root upwards, never the home directory, else `start` |
 | `suggest(dir)` | A name for `dir` that no workspace has: the name of the folder it resolves to, made safe, with `-2`, `-3` added when taken |
-| `suggest_name(base)` | The same from a text: `base` made safe, with `-2`, `-3` added when taken. No folder is read ([ADR 0004](../../docs/adr/0004-a-name-suggested-from-a-text.md)) |
+| `suggest_name(base)` | The same from a text: `base` made safe, with `-2`, `-3` added when taken. No folder is read ([ADR 0001](../../docs/adr/0001-workroom-product.md)) |
 | `propose(start)` | The workspace to offer for `start`: its real path, the main directory `find_main_dir` gives, and a free name. Changes nothing |
 | `locate_or_create(start)` | The workspace `start` belongs to, or the proposal created, not nested; says whether it created it. Another process creating meanwhile is found, not an error |
 | `create(name, dir, nested)` | Creates a workspace. Refuses a directory that is never a main directory (see Rules) |
@@ -36,7 +36,7 @@ let data = room.data_dir(&workspace.name, &product)?;  // ~/.chrysopoet/workspac
 
 - **A name** is 1 to 64 ASCII letters, digits, `_`, `-` and `.`. It starts with a letter or a digit, does not end with `.`, and is not a name Windows keeps for a device. Names are unique whatever their letter case. A product name follows the same rules and is not `workroom`.
 - **A directory has one workspace,** recorded by its real path, and a directory inside another workspace needs `nested`.
-- **Never a main directory:** the root of the file system, the home directory, and anything inside the folder of the products' data, which the `Registry` gives ([ADR 0002](../../docs/adr/0002-one-main-directory-and-refused-directories.md)).
+- **Never a main directory:** the root of the file system, the home directory, and anything inside the folder of the products' data, which the `Registry` gives ([ADR 0001](../../docs/adr/0001-workroom-product.md)).
 - **A held workspace** is not renamed or deleted. Moving it is allowed, because its folder stays.
 - **Errors** are the cases of `Error`. They say what happened and nothing about a command line.
 

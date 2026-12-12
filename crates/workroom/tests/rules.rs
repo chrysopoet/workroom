@@ -504,7 +504,7 @@ fn hold_makes_the_data_directory_and_needs_a_workspace() {
     );
 }
 
-// Proposing, and making a workspace on first use (ADR 0003).
+// Proposing, and making a workspace on first use (ADR 0001).
 
 #[test]
 fn a_proposal_is_the_repository_root_with_a_free_name() {

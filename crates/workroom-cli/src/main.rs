@@ -264,7 +264,7 @@ fn run(command: Command) -> Result<Answer, CliError> {
     }
 }
 
-/// Creates a workspace (ADR 0003). On a terminal, workroom's questions ask for whatever was not
+/// Creates a workspace (ADR 0001). On a terminal, workroom's questions ask for whatever was not
 /// given, with the proposal as each default. With no terminal, `--name` is needed and the main
 /// directory is `--dir` or the proposed one. A refusal creates nothing.
 fn init(
