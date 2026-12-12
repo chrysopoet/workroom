@@ -1,4 +1,4 @@
-//! The questions workroom puts to a user (ADR 0003), so every product that makes a workspace asks
+//! The questions workroom puts to a user (ADR 0001), so every product that makes a workspace asks
 //! the same ones. They read and write through parameters, so they are tested without a terminal;
 //! whether there is a terminal to ask on is the caller's decision. A caller writes the questions to
 //! its error stream, which keeps standard output for results.

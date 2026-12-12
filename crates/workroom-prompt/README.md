@@ -1,6 +1,6 @@
 # workroom-prompt
 
-The questions workroom puts to a user on a terminal, so every product that makes a workspace asks the same ones ([ADR 0003](../../docs/adr/0003-a-proposal-asked-and-created-on-first-use.md)). It depends on the [`workroom`](../workroom/README.md) core only. It reads and writes through parameters and never decides whether there is a terminal: the caller does, and asks only when standard input and standard error are both one.
+The questions workroom puts to a user on a terminal, so every product that makes a workspace asks the same ones ([ADR 0001](../../docs/adr/0001-workroom-product.md)). It depends on the [`workroom`](../workroom/README.md) core only. It reads and writes through parameters and never decides whether there is a terminal: the caller does, and asks only when standard input and standard error are both one.
 
 | Item | Is |
 |---|---|

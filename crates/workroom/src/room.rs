@@ -99,7 +99,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     }
 
     /// A name made from `base`, as from a folder's name, that no workspace has: `base` made safe,
-    /// or with `-2`, `-3` and so on added when that is taken (ADR 0004). It reads no folder. For a
+    /// or with `-2`, `-3` and so on added when that is taken (ADR 0001). It reads no folder. For a
     /// product that makes the base itself.
     pub fn suggest_name(&self, base: &str) -> Result<Name, Error> {
         let base = Name::from_dir_name(base);
