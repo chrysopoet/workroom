@@ -1,4 +1,5 @@
-# Questions, open and answered. An answered entry has a date and says where the answer is recorded.
+# Questions, open and answered. Each is about one ADR (`adr`) or one plan item (`item`). An answered
+# entry has a date and says where the answer is recorded (`answer_in`).
 
 [[question]]
 id = "Q1"
