@@ -1,6 +1,6 @@
 # workroom-fs
 
-The file-system adapter of workroom. It implements the `Registry` and `Directories` ports of [`workroom`](../workroom/README.md), and composes them for the program that runs. It depends on the core and on the standard library only ([ADR 0001](../../docs/adr/0001-workroom-product.md)).
+The file-system adapter of workroom. It implements the `Registry` and `Directories` ports of [`workroom`](../workroom/README.md), and composes them for the program that runs. It depends on the core and on the standard library only ([ADR bnsa](../../docs/adr/1-product/bnsa-workroom-workspaces-for-every-product.md)).
 
 ## Use
 

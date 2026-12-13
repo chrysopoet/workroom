@@ -6,7 +6,7 @@ The `workroom` command. It parses arguments, calls [`workroom`](../workroom/READ
 
 | Command | Does |
 |---|---|
-| `init` | Creates the workspace of this directory. The proposed main directory is the nearest one upwards with a `.git`, never the home directory, else this one; the proposed name is a free one. On a terminal, the main directory (when it is not this directory) and the name are asked unless `--dir` and `--name` give them ([ADR 0001](../../docs/adr/0001-workroom-product.md)); with no terminal, `--name` is needed and `--dir` or the proposal gives the main directory. `--nested` allows a directory inside another workspace. The root, the home directory and anything inside `~/.chrysopoet` are refused (`refused_directory`) |
+| `init` | Creates the workspace of this directory. The proposed main directory is the nearest one upwards with a `.git`, never the home directory, else this one; the proposed name is a free one. On a terminal, the main directory (when it is not this directory) and the name are asked unless `--dir` and `--name` give them ([ADR bnsa](../../docs/adr/1-product/bnsa-workroom-workspaces-for-every-product.md)); with no terminal, `--name` is needed and `--dir` or the proposal gives the main directory. `--nested` allows a directory inside another workspace. The root, the home directory and anything inside `~/.chrysopoet` are refused (`refused_directory`) |
 | `list` | Every workspace and its main directory; a directory that no longer exists is marked `(missing)` |
 | `show [NAME]` | One workspace: by default, the one this directory belongs to |
 | `move NAME` | Points a workspace at another main directory: `--dir`, or the one `init` would find from here |

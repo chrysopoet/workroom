@@ -1,5 +1,5 @@
 //! Every rule of [`Workroom`], with an in-memory registry and fake directories. The behaviour
-//! criteria of ADR 0001 that do not need a real file system are here; the others are in the tests
+//! criteria of ADR bnsa that do not need a real file system are here; the others are in the tests
 //! of `workroom-fs`.
 
 use std::path::{Path, PathBuf};
@@ -504,7 +504,7 @@ fn hold_makes_the_data_directory_and_needs_a_workspace() {
     );
 }
 
-// Proposing, and making a workspace on first use (ADR 0001).
+// Proposing, and making a workspace on first use (ADR bnsa).
 
 #[test]
 fn a_proposal_is_the_repository_root_with_a_free_name() {
