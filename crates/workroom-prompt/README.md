@@ -1,6 +1,6 @@
 # workroom-prompt
 
-The questions workroom puts to a user on a terminal, so every product that makes a workspace asks the same ones ([ADR bnsa](../../docs/adr/1-product/bnsa-workroom-workspaces-for-every-product.md)). It depends on the [`workroom`](../workroom/README.md) core only. It reads and writes through parameters and never decides whether there is a terminal: the caller does, and asks only when standard input and standard error are both one.
+The questions workroom puts to a user on a terminal, so every product that makes a workspace asks the same ones ([ADR bnsa](../../docs/adr/2026-12-03-153254-bnsa-workroom-workspaces-for-every-product.md)). It depends on the [`workroom`](../workroom/README.md) core only. It reads and writes through parameters and never decides whether there is a terminal: the caller does, and asks only when standard input and standard error are both one.
 
 | Item | Is |
 |---|---|

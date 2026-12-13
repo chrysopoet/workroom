@@ -1,11 +1,3 @@
-+++
-id = "bnsa"
-title = "workroom: workspaces for every product"
-date = 2026-12-12
-needs = []
-amends = []
-supersedes = []
-+++
 # ADR bnsa: workroom: workspaces for every product
 
 Approved by the owner on 2026-12-12, as ADR bnsa under the earlier numbering. Its approval is recorded again in the new layout by the owner's command.
