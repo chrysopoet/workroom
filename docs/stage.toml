@@ -1,0 +1,6 @@
+# The product's stage, as dated entries. The latest is the current stage, and the README's `Stage:` line agrees with it.
+
+[[stage]]
+date = 2026-12-12
+stage = "incubating"
+note = "From the day its ADR was approved, as that ADR states."

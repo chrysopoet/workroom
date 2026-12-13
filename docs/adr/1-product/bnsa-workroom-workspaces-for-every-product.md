@@ -1,15 +1,14 @@
----
-number: 0001
-title: "workroom: workspaces for every product"
-type: decision
-status: Approved
-date: 2026-12-12
-amends: []
-needs: []
----
-# ADR 0001: workroom: workspaces for every product
++++
+id = "bnsa"
+title = "workroom: workspaces for every product"
+date = 2026-12-12
+needs = []
+amends = []
+supersedes = []
++++
+# ADR bnsa: workroom: workspaces for every product
 
-Approved by the owner on 2026-12-12.
+Approved by the owner on 2026-12-12, as ADR bnsa under the earlier numbering. Its approval is recorded again in the new layout by the owner's command.
 
 ## Context
 
