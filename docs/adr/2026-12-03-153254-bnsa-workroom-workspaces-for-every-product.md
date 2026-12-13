@@ -8,7 +8,7 @@ Almost every chrysopoet product stores output data in files, and that data is ke
 
 - **ledgerbook has it.** Its crate `ledgerbook-workspace` (about 900 lines with their tests) names a workspace, registers its main directory, finds the workspace of any directory below it, and keeps the data in a folder for it. Its command has `init` and `workspace list|move|rename|delete` (ledgerbook ADRs 0003 and 0004).
 - **A program may have workspaces of its own,** with more in them than a name and a folder, such as several folders, a trust level or a default. It keeps what is its own, and adopts the shared part.
-- **Each product that wants one would copy it.** Organisation ADR 0001 says that a crate two products would share becomes a product, or each keeps its own copy. With a copy in every product, a project could have a different name in each of them.
+- **Each product that wants one would copy it.** Organisation ADR kftc says that a crate two products would share becomes a product, or each keeps its own copy. With a copy in every product, a project could have a different name in each of them.
 
 The decisions below were made with the user on 2026-12-03.
 
@@ -40,7 +40,7 @@ The decisions below were made with the user on 2026-12-03.
 
 ### Crates
 
-Named under organisation ADR 0001.
+Named under organisation ADR kftc.
 
 | Crate | Is | Depends on |
 |---|---|---|
@@ -102,8 +102,8 @@ macOS, Linux and Windows. It drives no inference engine, so the runtimes do not 
 
 ## Alternatives considered
 
-- **Each product keeps its own copy.** Nothing to coordinate, but a project gets a different name in each product, and the rules drift. Rejected, as organisation ADR 0001 expects.
-- **A crate shared between products, with no product around it.** No repository or stage to keep, but organisation ADR 0001 gives no home for it, it has no owner, and the commands would still have to live somewhere. Rejected.
+- **Each product keeps its own copy.** Nothing to coordinate, but a project gets a different name in each product, and the rules drift. Rejected, as organisation ADR kftc expects.
+- **A crate shared between products, with no product around it.** No repository or stage to keep, but organisation ADR kftc gives no home for it, it has no owner, and the commands would still have to live somewhere. Rejected.
 - **Make the richest existing workspace the shared one.** It would carry a trust level and a default that no other product needs, and put that program inside every product. Rejected.
 - **Each product has its own workspace commands over the shared library.** It is less to learn from one command, but it gives many ways to do one job. Rejected.
 - **A layout with the product first,** `~/.chrysopoet/<product>/<workspace>/`. `rename` then has to move the folder of every product, one by one, and an interruption leaves some moved and some not, and `delete` has to find every product that has data. Rejected.
