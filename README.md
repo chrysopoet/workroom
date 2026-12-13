@@ -53,7 +53,7 @@ folder: ~/.chrysopoet/workspaces/anvil
 ## Explore further
 
 - **Commands and formats:** `workroom --help` lists the commands, and `workroom schema` prints every `--json` output and every error code.
-- **Decisions:** the design is in [`docs/adr/`](docs/adr/), starting with [ADR bnsa](docs/adr/1-product/bnsa-workroom-workspaces-for-every-product.md).
+- **Decisions:** the design is in [`docs/adr/`](docs/adr/), starting with [ADR bnsa](docs/adr/2026-12-03-153254-bnsa-workroom-workspaces-for-every-product.md).
 - **Crates:** each has its own README in [`crates/`](crates/): [core](crates/workroom/README.md), [file-system adapter](crates/workroom-fs/README.md), [terminal prompts](crates/workroom-prompt/README.md), [command](crates/workroom-cli/README.md), [test kit](crates/workroom-testkit/README.md), [consumer test](crates/workroom-consumer/README.md).
 
 ## License
