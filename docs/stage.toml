@@ -3,4 +3,4 @@
 [[stage]]
 date = 2026-12-12
 stage = "incubating"
-note = "From the day its ADR was approved, as that ADR states."
+note = "Incubating, as its ADR states."

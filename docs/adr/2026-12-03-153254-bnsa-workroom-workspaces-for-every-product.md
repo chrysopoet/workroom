@@ -1,12 +1,10 @@
 # ADR bnsa: workroom: workspaces for every product
 
-Approved by the owner on 2026-12-12, as ADR bnsa under the earlier numbering. Its approval is recorded again in the new layout by the owner's command.
-
 ## Context
 
 Almost every chrysopoet product stores output data in files, and that data is kept by project: the measurements of one project are not those of another. Something has to say which project a directory belongs to, and where a product keeps its data for it.
 
-- **ledgerbook has it.** Its crate `ledgerbook-workspace` (about 900 lines with their tests) names a workspace, registers its main directory, finds the workspace of any directory below it, and keeps the data in a folder for it. Its command has `init` and `workspace list|move|rename|delete` (ledgerbook ADRs 0003 and 0004).
+- **The job is the same in every product.** Name a workspace, register its main directory, find the workspace of any directory below it, keep the data in a folder for it, and offer `init` and `list`, `move`, `rename` and `delete` commands. Written once, it is about 900 lines with their tests.
 - **A program may have workspaces of its own,** with more in them than a name and a folder, such as several folders, a trust level or a default. It keeps what is its own, and adopts the shared part.
 - **Each product that wants one would copy it.** Organisation ADR kftc says that a crate two products would share becomes a product, or each keeps its own copy. With a copy in every product, a project could have a different name in each of them.
 
@@ -14,7 +12,7 @@ The decisions below were made with the user on 2026-12-03.
 
 ## Decision
 
-**Stage:** incubating, from the day this ADR is approved. Until then the product has not started.
+**Stage:** incubating.
 
 ### What it is
 
@@ -27,7 +25,7 @@ The decisions below were made with the user on 2026-12-03.
 - **A workspace moves as one.** `rename` is one atomic rename of the workspace's folder, and `delete` moves the folder out of the way in one step and then removes it. `move`, which changes the main directory, rewrites the record by renaming a finished copy into place. None of them needs to know which products have data there, so they work for products that are not built yet.
 - **A running product holds its workspace.** A product that works in a workspace calls `hold` and keeps what it returns until it stops. That is a lock on a file, `in-use`, in the product's folder for the workspace. `rename` and `delete` try the lock of every product folder in the workspace, and refuse, naming the product, if one is held. A lock is gone when its holder stops or dies, so none is ever left behind. The file and the lock are the whole protocol, so a product that is not written in Rust can follow it. A product that does not hold the lock is not protected.
 - **Creating is explicit, and policy is the caller's.** The library returns "no workspace" for a directory that has none. `propose(start)` gives the main directory and the name to offer, and changes nothing. `locate_or_create(start)` returns the workspace that `start` belongs to, or creates the proposal, not nested, and says whether it did. A product that makes a workspace on first use calls `locate_or_create`, and asks the user the same questions as the command, through the `workroom-prompt` crate. The caller decides whether there is a terminal to ask on. When two products create the same workspace at once, the one that loses finds the winner's, and makes only one.
-- **The workspace commands are in workroom's own command only:** `workroom init`, `list`, `show`, `move`, `rename` and `delete`. Another product has none of them. When ledgerbook adopts workroom, it drops its `init` and `workspace` commands.
+- **The workspace commands are in workroom's own command only:** `workroom init`, `list`, `show`, `move`, `rename` and `delete`. Another product has none of them.
 - **Not in workroom:** what is a program's alone, such as a trust level, a default workspace, or a rule that a workspace with a run in progress is not deleted. A program that has those keeps them, and adapts to workroom through a port.
 - **Tier 0.** It depends on no other product, and every product may depend on it, so it is public before any product that uses it.
 
@@ -53,7 +51,7 @@ Named under organisation ADR kftc.
 
 - **Every library crate** has `#![warn(missing_docs)]`.
 - **A test of the dependencies** fails on one a crate must not have, as in the other products.
-- **The code starts from `ledgerbook-workspace`,** which is moved here and not copied, so two implementations do not live on. The command's prompts and the messages with flags stay in the command.
+- **One implementation.** No product keeps a copy of this code. The command's prompts and the messages with flags are in the command.
 
 ### Data and access
 
@@ -94,11 +92,11 @@ macOS, Linux and Windows. It drives no inference engine, so the runtimes do not 
 **Negative**
 - Every product depends on a tier 0 product, and workroom has to be public first.
 - A product has to hold its workspace while it works. One that does not is not protected from a `rename` or a `delete`.
-- The path of a product's data now has a `workspaces` folder in it, so the principle on where data is kept is amended to have two kinds of folder.
+- The path of a product's data has a `workspaces` folder in it, so a product's data is kept in two kinds of folder: one per workspace, and `~/.chrysopoet/<product>/` for the rest.
 - A program whose workspaces have several folders cannot adopt workroom: a workspace has one main directory.
 - `workroom init` in the home directory, outside any repository, is refused and needs `--dir`.
 - A project spread over folders with no common parent cannot have one workspace.
-- `workroom init --name NAME` on a terminal, in a subfolder of a repository, now asks a question it did not ask before.
+- `workroom init --name NAME` on a terminal, in a subfolder of a repository, still asks for the main directory.
 
 ## Alternatives considered
 
