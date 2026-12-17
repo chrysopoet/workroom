@@ -2,7 +2,9 @@
 
 Gives each project one workspace: one name that every product uses, and a folder where each product keeps its data for that project. It finds the workspace from any folder of the project, and lists, moves, renames and deletes it.
 
-Part of the [chrysopoet](https://github.com/chrysopoet) family. Stage: incubating (the interface may still change).
+Part of the [chrysopoet](https://github.com/chrysopoet) family.
+
+Stage: incubating.
 
 ## Why workroom
 
