@@ -1,0 +1,12 @@
+id: no-error-matched-by-text
+valid:
+  - "fn f(e: E) -> bool { matches!(e, E::NotFound) }"
+  - "fn f(e: E) -> bool { e.code() == \"not_found\" }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn f(e: E) -> bool { e.to_string().contains("refused") }
+    }
+invalid:
+  - "fn f(e: E) -> bool { e.to_string().contains(\"refused\") }"
+  - "fn f(e: E) -> bool { e.to_string().starts_with(\"no \") }"

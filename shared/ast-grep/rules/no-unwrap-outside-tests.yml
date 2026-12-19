@@ -1,0 +1,22 @@
+id: no-unwrap-outside-tests
+language: rust
+severity: error
+message: unwrap() outside tests panics without saying why the value is there.
+note: >-
+  Return an error with a constant identity. Where the value cannot be absent, use
+  `expect("why it is always there")`, so the reason is in the code and in the panic.
+rule:
+  pattern: $X.unwrap()
+  not:
+    inside:
+      kind: mod_item
+      stopBy: end
+      follows:
+        kind: attribute_item
+        regex: 'cfg\((all\(([^()]*, )?)?test[,)]'
+ignores:
+  - "**/tests/**"
+  - "**/benches/**"
+  - "**/examples/**"
+  - "**/build.rs"
+  - "**/*-testkit/**"

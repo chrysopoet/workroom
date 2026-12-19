@@ -1,0 +1,14 @@
+id: no-unwrap-outside-tests
+snapshots:
+  "#[cfg(any(unix, test))]\nmod both {\n    fn f(x: Option<u8>) -> u8 { x.unwrap() }\n}\n":
+    labels:
+    - source: x.unwrap()
+      style: primary
+      start: 67
+      end: 77
+  "fn f(x: Option<u8>) -> u8 { x.unwrap() }":
+    labels:
+    - source: x.unwrap()
+      style: primary
+      start: 28
+      end: 38

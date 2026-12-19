@@ -1,0 +1,10 @@
+id: library-warns-missing-docs
+snapshots:
+  "//! A library.\npub fn f() {}\n":
+    labels:
+    - source: |
+        //! A library.
+        pub fn f() {}
+      style: primary
+      start: 0
+      end: 29

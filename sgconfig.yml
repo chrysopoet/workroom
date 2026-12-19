@@ -1,0 +1,6 @@
+# Copied from a shared source, where it is changed. Do not edit this copy.
+# `ast-grep scan` checks the code with these rules, and `ast-grep test` checks the rules.
+ruleDirs:
+  - shared/ast-grep/rules
+testConfigs:
+  - testDir: shared/ast-grep/tests

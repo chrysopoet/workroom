@@ -1,0 +1,14 @@
+id: no-error-matched-by-text
+snapshots:
+  "fn f(e: E) -> bool { e.to_string().contains(\"refused\") }":
+    labels:
+    - source: e.to_string().contains("refused")
+      style: primary
+      start: 21
+      end: 54
+  "fn f(e: E) -> bool { e.to_string().starts_with(\"no \") }":
+    labels:
+    - source: e.to_string().starts_with("no ")
+      style: primary
+      start: 21
+      end: 53

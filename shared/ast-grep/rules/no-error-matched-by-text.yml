@@ -1,0 +1,21 @@
+id: no-error-matched-by-text
+language: rust
+severity: error
+message: An error is matched by its text. Match its variant or code instead.
+note: >-
+  Wording changes without a failing test. Outside tests, decide on the error's identity. When a program gives only text, keep the one match in its adapter and allow it there with `// ast-grep-ignore: no-error-matched-by-text`.
+rule:
+  any:
+    - pattern: $E.to_string().contains($$$)
+    - pattern: $E.to_string().starts_with($$$)
+    - pattern: $E.to_string().ends_with($$$)
+  not:
+    inside:
+      kind: mod_item
+      stopBy: end
+      follows:
+        kind: attribute_item
+        regex: 'cfg\((all\(([^()]*, )?)?test[,)]'
+ignores:
+  - "**/tests/**"
+  - "**/benches/**"
