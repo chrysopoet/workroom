@@ -1,0 +1,10 @@
+id: library-warns-missing-docs
+valid:
+  - |
+    //! A library.
+    #![warn(missing_docs)]
+    pub fn f() {}
+invalid:
+  - |
+    //! A library.
+    pub fn f() {}

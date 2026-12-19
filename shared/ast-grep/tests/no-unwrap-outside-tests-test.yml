@@ -1,0 +1,21 @@
+id: no-unwrap-outside-tests
+valid:
+  - "fn f(x: Option<u8>) -> u8 { x.unwrap_or(0) }"
+  - "fn f(x: Option<u8>) -> u8 { x.expect(\"set by new\") }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn f(x: Option<u8>) -> u8 { x.unwrap() }
+    }
+  - |
+    #[cfg(all(test, unix))]
+    mod tests {
+        fn f(x: Option<u8>) -> u8 { x.unwrap() }
+    }
+invalid:
+  - "fn f(x: Option<u8>) -> u8 { x.unwrap() }"
+  - |
+    #[cfg(any(unix, test))]
+    mod both {
+        fn f(x: Option<u8>) -> u8 { x.unwrap() }
+    }

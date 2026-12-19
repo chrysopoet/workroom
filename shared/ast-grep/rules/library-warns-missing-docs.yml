@@ -1,0 +1,16 @@
+id: library-warns-missing-docs
+language: rust
+severity: error
+message: A library crate lacks `#![warn(missing_docs)]`.
+note: >-
+  Every public item of a library is documented, and with clippy's warnings as errors the attribute makes that a failure.
+files:
+  - "**/src/lib.rs"
+ignores:
+  - "**/*-consumer/**"
+rule:
+  kind: source_file
+  not:
+    has:
+      kind: inner_attribute_item
+      regex: 'missing_docs'
