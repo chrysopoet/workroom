@@ -62,8 +62,10 @@ fn a_product_finds_its_workspace_holds_it_and_keeps_its_data_there() {
     // From any folder below the main directory it finds the same workspace.
     let workspace = room.locate(&machine.place.working_dir).unwrap();
     assert_eq!(workspace.dir, machine.project());
-    let hold = room.hold(&workspace.name, &product).unwrap();
-    let data = room.data_dir(&workspace.name, &product).unwrap();
+    let opened = room.open(&machine.place.working_dir, &product).unwrap();
+    assert_eq!(opened.workspace, workspace);
+    let hold = opened.hold;
+    let data = opened.data_dir;
     fs::write(data.join("results"), "measured").unwrap();
     assert_eq!(
         data,
@@ -83,11 +85,15 @@ fn a_product_finds_its_workspace_holds_it_and_keeps_its_data_there() {
     // Once it stops, the workspace moves as one, with the product's data.
     room.rename(workspace.name.as_str(), "renamed").unwrap();
     let renamed = room.locate(&machine.place.working_dir).unwrap();
-    let data = room.data_dir(&renamed.name, &product).unwrap();
+    let reopened = room.open(&machine.place.working_dir, &product).unwrap();
+    assert_eq!(reopened.workspace, renamed);
+    let data = reopened.data_dir;
     assert_eq!(
         fs::read_to_string(data.join("results")).unwrap(),
         "measured"
     );
+    assert!(matches!(room.delete("renamed"), Err(Error::InUse { .. })));
+    drop(reopened.hold);
     room.delete("renamed").unwrap();
     assert!(
         machine.project().join("src").is_dir(),

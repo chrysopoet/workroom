@@ -12,7 +12,7 @@
 #![warn(missing_docs)]
 
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -86,6 +86,20 @@ pub struct FsHold {
 impl Registry for FsRegistry {
     type Hold = FsHold;
 
+    fn begin_change(&self) -> Result<impl Sized + '_, Error> {
+        create_private_dir(&self.root, true).map_err(|e| Error::unusable(&self.root, &e))?;
+        let path = self.root.join(".registry.lock");
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(&path)
+            .map_err(|e| Error::unusable(&path, &e))?;
+        file.lock().map_err(|e| Error::unusable(&path, &e))?;
+        Ok(file)
+    }
+
     fn list(&self) -> Result<Vec<Workspace>, Error> {
         let listing = match fs::read_dir(&self.root) {
             Ok(listing) => listing,
@@ -135,6 +149,7 @@ impl Registry for FsRegistry {
     }
 
     fn create(&self, workspace: &Workspace) -> Result<(), Error> {
+        let bytes = record_bytes(&workspace.dir)?;
         create_private_dir(&self.root, true).map_err(|e| Error::unusable(&self.root, &e))?;
         let name = &workspace.name;
         let folder = self.locate_folder(name);
@@ -147,16 +162,10 @@ impl Registry for FsRegistry {
         let pending = self
             .root
             .join(format!(".pending-{name}-{}", unique_suffix()));
-        let _ = fs::remove_dir_all(&pending);
+        create_private_dir(&pending, false).map_err(|e| Error::unusable(&pending, &e))?;
         let record_dir = pending.join(RECORD_FOLDER);
-        let built = create_private_dir(&pending, false)
-            .and_then(|()| create_private_dir(&record_dir, false))
-            .and_then(|()| {
-                fs::write(
-                    record_dir.join(RECORD_FILE),
-                    workspace.dir.to_string_lossy().as_bytes(),
-                )
-            });
+        let built = create_private_dir(&record_dir, false)
+            .and_then(|()| fs::write(record_dir.join(RECORD_FILE), bytes));
         if let Err(error) = built {
             let _ = fs::remove_dir_all(&pending);
             return Err(Error::unusable(&pending, &error));
@@ -177,8 +186,12 @@ impl Registry for FsRegistry {
     fn set_dir(&self, workspace: &Workspace) -> Result<(), Error> {
         let record = self.record(&workspace.name);
         // Written beside the record and renamed over it, so a failure leaves the old one whole.
-        let pending = record.with_extension("pending");
-        fs::write(&pending, workspace.dir.to_string_lossy().as_bytes())
+        let bytes = record_bytes(&workspace.dir)?;
+        let pending = record.with_extension(format!("pending-{}", unique_suffix()));
+        let mut file = File::create_new(&pending).map_err(|e| Error::unusable(&pending, &e))?;
+        let written = file.write_all(bytes);
+        drop(file);
+        written
             .and_then(|()| fs::rename(&pending, &record))
             .map_err(|error| {
                 let _ = fs::remove_file(&pending);
@@ -236,7 +249,7 @@ impl Registry for FsRegistry {
         Ok(None)
     }
 
-    fn hold(&self, name: &Name, product: &Product) -> Result<FsHold, Error> {
+    fn hold_in_change(&self, name: &Name, product: &Product) -> Result<FsHold, Error> {
         let path = self.open_data_dir(name, product)?.join(IN_USE_FILE);
         let file = OpenOptions::new()
             .create(true)
@@ -285,6 +298,15 @@ fn unique_suffix() -> String {
     )
 }
 
+fn record_bytes(path: &Path) -> Result<&[u8], Error> {
+    path.to_str().map(str::as_bytes).ok_or_else(|| {
+        Error::unusable(
+            path,
+            &io::Error::new(io::ErrorKind::InvalidInput, "workspace paths must be UTF-8"),
+        )
+    })
+}
+
 fn create_private_dir(path: &Path, recursive: bool) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(recursive);
@@ -303,8 +325,24 @@ pub struct FsDirectories;
 impl Directories for FsDirectories {
     fn resolve(&self, path: &Path) -> Result<PathBuf, Error> {
         match fs::canonicalize(path) {
-            Ok(real) if real.is_dir() => Ok(real),
-            _ => Err(Error::NoSuchDirectory(path.to_path_buf())),
+            Ok(real) => {
+                record_bytes(&real)?;
+                let metadata = fs::metadata(&real).map_err(|e| Error::unusable(path, &e))?;
+                if metadata.is_dir() {
+                    Ok(real)
+                } else {
+                    Err(Error::NoSuchDirectory(path.to_path_buf()))
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                Err(Error::NoSuchDirectory(path.to_path_buf()))
+            }
+            Err(e) => Err(Error::unusable(path, &e)),
         }
     }
 

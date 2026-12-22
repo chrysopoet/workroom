@@ -602,7 +602,7 @@ impl Registry for Racing {
     fn find_holder(&self, name: &Name) -> Result<Option<String>, Error> {
         self.inner.find_holder(name)
     }
-    fn hold(&self, name: &Name, product: &Product) -> Result<Self::Hold, Error> {
+    fn hold_in_change(&self, name: &Name, product: &Product) -> Result<Self::Hold, Error> {
         self.inner.hold(name, product)
     }
     fn open_data_dir(&self, name: &Name, product: &Product) -> Result<PathBuf, Error> {

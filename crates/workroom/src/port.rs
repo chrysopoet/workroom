@@ -12,6 +12,12 @@ pub trait Registry {
     /// What [`Registry::hold`] returns. The workspace is held until it is dropped.
     type Hold;
 
+    /// Serialize checks and publication across all registry clients until the guard drops.
+    /// Single-threaded registries may use the default. Call once before a change or acquisition.
+    fn begin_change(&self) -> Result<impl Sized + '_, Error> {
+        Ok(())
+    }
+
     /// Every workspace, sorted by name.
     fn list(&self) -> Result<Vec<Workspace>, Error>;
 
@@ -38,7 +44,13 @@ pub trait Registry {
     /// Holds the workspace for a product, until what it returns is dropped or the process ends.
     /// Several holds of one workspace exist at once. [`Error::NoSuchWorkspace`] when there is no
     /// such workspace.
-    fn hold(&self, name: &Name, product: &Product) -> Result<Self::Hold, Error>;
+    fn hold(&self, name: &Name, product: &Product) -> Result<Self::Hold, Error> {
+        let _change = self.begin_change()?;
+        self.hold_in_change(name, product)
+    }
+
+    /// Acquire a shared product lock while the caller owns the registry guard.
+    fn hold_in_change(&self, name: &Name, product: &Product) -> Result<Self::Hold, Error>;
 
     /// The data directory of a product in a workspace, made when it does not exist yet.
     /// [`Error::NoSuchWorkspace`] when there is no such workspace.

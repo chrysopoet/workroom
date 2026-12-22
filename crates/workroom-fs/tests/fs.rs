@@ -60,7 +60,7 @@ fn hidden(root: &Path) -> Vec<String> {
         .map(|listing| {
             listing
                 .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-                .filter(|n| n.starts_with('.'))
+                .filter(|n| n.starts_with('.') && n != ".registry.lock")
                 .collect()
         })
         .unwrap_or_default()

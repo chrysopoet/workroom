@@ -475,6 +475,62 @@ fn delete_needs_confirmation_and_never_touches_the_project() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn external_and_rust_holders_observe_each_other() {
+    use std::io::{BufRead, BufReader};
+    let m = Machine::new("interop");
+    assert!(m.run(&["init", "--name", "anvil"]).status.success());
+    let registry = m.registry();
+    let rust = registry
+        .hold(
+            &Name::parse("anvil").unwrap(),
+            &Product::parse("bench").unwrap(),
+        )
+        .unwrap();
+    let mut python = Command::new("python3")
+        .arg("-c")
+        .arg(
+            r#"
+import fcntl, sys
+with open('.registry.lock', 'r+b') as gate, open('anvil/bench/in-use', 'r+b') as product:
+    fcntl.flock(gate, fcntl.LOCK_EX)
+    try:
+        fcntl.flock(product, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pass
+    else:
+        raise AssertionError('missing Rust hold')
+    fcntl.flock(product, fcntl.LOCK_SH)
+    fcntl.flock(gate, fcntl.LOCK_UN)
+    print('held', flush=True)
+    sys.stdin.readline()
+"#,
+        )
+        .current_dir(registry.root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(python.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert_eq!(line.trim(), "held");
+    drop(rust);
+    assert_eq!(
+        json_error(&m.run(&["--json", "rename", "anvil", "other"]), 2),
+        "in_use"
+    );
+    assert_eq!(
+        json_error(&m.run(&["--json", "delete", "anvil", "--yes"]), 2),
+        "in_use"
+    );
+    drop(python.stdin.take());
+    assert!(python.wait().unwrap().success());
+    assert!(m.run(&["rename", "anvil", "other"]).status.success());
+}
+
 #[test]
 fn a_held_workspace_is_not_renamed_or_deleted() {
     let machine = Machine::new("held");

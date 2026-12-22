@@ -8,35 +8,6 @@ adr = "bnsa"
 # ---- next
 
 [[item]]
-id = "registry"
-horizon = "next"
-title = "Keep workspace registrations unique across processes"
-goal = "workspaces"
-design = '''
-Coordinate validation and publication of create, move and rename across processes. Force two names to claim one real directory, case variants to claim different directories, create against move and two moves to one target. Assert one winner, unchanged losers and deterministic lookup after reopening.
-'''
-
-[[item]]
-id = "holds"
-horizon = "next"
-title = "Protect a workspace from acquisition through release"
-goal = "workspaces"
-after = ["registry"]
-design = '''
-Coordinate hold acquisition with rename and deletion across all products. Force a new holder between inspection and mutation in independent processes. A successful hold must protect the same workspace until drop or death. Name the blocking product and retain simultaneous readers.
-'''
-
-[[item]]
-id = "moves"
-horizon = "next"
-title = "Isolate concurrent and interrupted record writes"
-goal = "workspaces"
-after = ["registry"]
-design = '''
-Give every move its own temporary file and remove only its own leftovers. Interrupt writes and race moves of one workspace. Reopen to find one complete record and no damage to another writer.
-'''
-
-[[item]]
 id = "paths"
 horizon = "next"
 title = "Round-trip paths and classify lookup failures"
@@ -50,7 +21,7 @@ id = "records"
 horizon = "next"
 title = "Keep healthy workspaces inspectable"
 goal = "workspaces"
-after = ["registry", "paths"]
+after = ["paths"]
 design = '''
 Isolate malformed, unreadable and missing records. Report affected names and paths, keep independent healthy entries readable and refuse writes if uniqueness or ownership cannot be established. Test mixed registries.
 '''
@@ -60,7 +31,7 @@ id = "deletion"
 horizon = "next"
 title = "Report deletion outcomes and recover interrupted cleanup"
 goal = "workspaces"
-after = ["holds", "records"]
+after = ["records"]
 design = '''
 Distinguish refusal, failure before commit, removal with outstanding cleanup and completion. Interrupt each stage and retry after reusing the name. Identify the exact leftover and document a verified recovery path that preserves the replacement and project files.
 '''
@@ -70,7 +41,7 @@ id = "doctor"
 horizon = "next"
 title = "Diagnose registry problems without writing"
 goal = "workspaces"
-after = ["deletion", "moves"]
+after = ["deletion"]
 design = '''
 Add workroom doctor with text and JSON findings, counts, affected paths and specific next steps. Cover missing roots, invalid or unreadable records, duplicate directories, case conflicts, occupied names, stale temporary folders, incomplete deletions and unexpected modes where supported. Verify no writes and distinguish live operations.
 '''
@@ -80,7 +51,7 @@ id = "sequences"
 horizon = "next"
 title = "Check lifecycle sequences against a reference model"
 goal = "workspaces"
-after = ["deletion", "moves"]
+after = ["deletion"]
 design = '''
 Compare generated sequences of registration, lookup, holds, moves, renames, deletion and retries with a simple state model. Use deterministic barriers across processes and inject failures around each commit. Check the reopened registry and product data.
 '''
@@ -140,7 +111,7 @@ id = "ensure"
 horizon = "later"
 title = "Make repeated initialization safe"
 goal = "workspaces"
-after = ["registry", "resolution", "interaction"]
+after = ["resolution", "interaction"]
 design = '''
 Expose ensure --dir PATH using locate_or_create. Return created and workspace, reuse the nearest ancestor by default and support an explicit exact match without silently nesting. Repeat concurrently and verify one creation. Keep init explicit.
 '''
@@ -150,7 +121,7 @@ id = "preview"
 horizon = "later"
 title = "Show and bind the effects of destructive operations"
 goal = "workspaces"
-after = ["holds", "deletion", "interaction"]
+after = ["deletion", "interaction"]
 design = '''
 Add --dry-run to move, rename and delete with JSON parity and --expect checks for stale targets. Show previous and proposed roots, name and data changes. Explain that move only changes registration. Before deletion identify preserved project files, removed data folder and products by folder name without reading their data. Revalidate after confirmation and test replacement during the prompt.
 '''
@@ -160,29 +131,9 @@ id = "listing"
 horizon = "later"
 title = "Make list useful for navigation and recovery"
 goal = "workspaces"
-after = ["records", "holds", "schema"]
+after = ["records", "schema"]
 design = '''
 Mark current, nested and missing entries and show a count in compact text. Add --missing, --in-use, --names, --long and --tree. Document combinations, stable ordering and JSON behavior. Keep expensive holder scans opt-in. Test empty and mixed registries.
-'''
-
-[[item]]
-id = "protocol"
-horizon = "later"
-title = "Specify and verify cross-language holds"
-goal = "workspaces"
-after = ["holds"]
-design = '''
-Document lock locations, modes and platform primitives, acquisition order, release, process death, coordination with mutations and protocol compatibility. Test a non-Rust holder against the CLI and the reverse. Record any protocol change and transition before rollout.
-'''
-
-[[item]]
-id = "open"
-horizon = "later"
-title = "Open a protected workspace in one library call"
-goal = "workspaces"
-after = ["holds", "moves"]
-design = '''
-Provide a combined open operation returning workspace, live hold and product data directory while retaining lower-level calls. Verify lookup races cannot bind data to a different registration. Specify how consumers re-resolve names after rename and handle changes of main directory while held. Exercise this through the consumer crate.
 '''
 
 [[item]]
@@ -190,7 +141,7 @@ id = "guides"
 horizon = "later"
 title = "Teach common tasks and product integration"
 goal = "workspaces"
-after = ["doctor", "errors", "propose", "ensure", "preview", "listing", "protocol", "open"]
+after = ["doctor", "errors", "propose", "ensure", "preview", "listing"]
 design = '''
 Reorganize the README around first use, discovery, ordinary and Git projects, nesting, relocation, deletion and recovery. Complete License using the owner's terms. Link tested CLI, automation, integration, storage and troubleshooting guides under docs. Cover Rust and external consumers, caller creation policy, identity, locks, failures and concurrent startup. Check examples against help and schema.
 '''
@@ -200,7 +151,7 @@ id = "platforms"
 horizon = "later"
 title = "Verify the guarantees on supported systems"
 goal = "workspaces"
-after = ["sequences", "protocol", "guides"]
+after = ["sequences", "guides"]
 design = '''
 Run the lifecycle, path, locking, prompt and interoperability cases on macOS, Linux and native Windows. Record actual coverage, distinguish Wine from native execution and retain qualifications until verified. Leave CI scheduling unchanged.
 '''
