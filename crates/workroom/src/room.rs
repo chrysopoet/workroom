@@ -140,12 +140,51 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     pub fn propose(&self, start: &Path) -> Result<Proposal, Error> {
         let start = self.directories.resolve(start)?;
         let main_dir = self.find_main_dir(&start)?;
+        self.refuse_if_never_main(&main_dir)?;
         let name = self.suggest(&main_dir)?;
         Ok(Proposal {
             start,
             main_dir,
             name,
         })
+    }
+
+    /// Reuse an exact registration or create it without nesting. An existing ancestor
+    /// requires the caller to choose nested creation explicitly through [Self::create].
+    pub fn ensure_exact(&self, start: &Path) -> Result<Located, Error> {
+        let dir = self.directories.resolve(start)?;
+        self.refuse_if_never_main(&dir)?;
+        let mut last = Error::NoWorkspace;
+        for _ in 0..CREATE_TRIES {
+            match self.locate(&dir) {
+                Ok(found) if found.dir == dir => {
+                    return Ok(Located {
+                        details: self.details(found),
+                        created: false,
+                    })
+                }
+                Ok(found) => {
+                    return Err(Error::InsideWorkspace {
+                        workspace: found.name,
+                        dir: found.dir,
+                    })
+                }
+                Err(Error::NoWorkspace) => {}
+                Err(other) => return Err(other),
+            }
+            let name = self.suggest(&dir)?;
+            match self.create(name.as_str(), &dir, false) {
+                Ok(details) => {
+                    return Ok(Located {
+                        details,
+                        created: true,
+                    })
+                }
+                Err(error @ (Error::NameTaken(_) | Error::DirectoryTaken { .. })) => last = error,
+                Err(other) => return Err(other),
+            }
+        }
+        Err(last)
     }
 
     /// The workspace `start` belongs to, as [`Workroom::locate`] finds it; when there is none, the

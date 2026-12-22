@@ -4,6 +4,7 @@
 //! scripts, and prompts only on a terminal.
 
 mod error;
+mod navigation;
 mod output;
 mod schema;
 
@@ -72,11 +73,32 @@ enum Command {
         nested: bool,
     },
     /// List every workspace, with its main directory. A directory that no longer exists is marked.
-    List,
+    List(navigation::Listing),
     /// Show one workspace: by default, the one this directory belongs to.
     Show {
+        /// Look up this directory instead of the current one.
+        #[arg(long, conflicts_with = "name")]
+        dir: Option<PathBuf>,
+        /// Show path resolution and nearest ancestor precedence.
+        #[arg(long, conflicts_with = "name")]
+        explain: bool,
         /// The workspace to show, instead of this directory's.
         name: Option<String>,
+    },
+    /// Show ownership or a first-use command without creating anything.
+    Propose {
+        /// Directory to inspect, defaulting to the current directory.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Reuse an owner or register the project once, without prompting.
+    Ensure {
+        /// Directory to own.
+        #[arg(long)]
+        dir: PathBuf,
+        /// Require this exact root. Refuse an existing ancestor instead of nesting.
+        #[arg(long)]
+        exact: bool,
     },
     /// Point a workspace at another main directory, keeping its name and every product's data.
     Move {
@@ -131,7 +153,7 @@ fn main() -> ExitCode {
                 answer.text
             },
             as_json,
-            committed,
+            committed || answer.json["created"] == true,
         ),
         Err(error) => {
             report(&error, as_json);
@@ -241,18 +263,10 @@ fn run(command: Command, prompt: bool) -> Result<Answer, CliError> {
             let (place, room) = open()?;
             init(&room, &place, name, dir, nested, prompt)
         }
-        Command::List => {
-            let (entries, issues) = open()?.1.inspect()?;
-            Ok(output::listed(&entries, &issues))
-        }
-        Command::Show { name } => {
-            let (place, room) = open()?;
-            let name = match name {
-                Some(name) => name,
-                None => room.locate(&place.working_dir)?.name.to_string(),
-            };
-            Ok(output::shown(&room.show(&name)?))
-        }
+        Command::List(options) => navigation::list(options),
+        Command::Show { name, dir, explain } => navigation::show(name, dir, explain),
+        Command::Ensure { dir, exact } => navigation::ensure(dir, exact),
+        Command::Propose { dir } => navigation::propose(dir),
         Command::Move { name, dir, nested } => {
             let (place, room) = open()?;
             let dir = match dir {
@@ -300,7 +314,7 @@ fn init(
     let (dir, name) = if prompt {
         let choice = workroom_prompt::ask_new_workspace(
             room,
-            &place.working_dir,
+            dir.as_deref().unwrap_or(&place.working_dir),
             dir.as_deref(),
             name.as_deref(),
             &mut io::stdin().lock(),

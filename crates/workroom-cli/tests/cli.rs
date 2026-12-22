@@ -424,6 +424,118 @@ fn the_message_says_what_to_do_next() {
 }
 
 #[test]
+fn first_use_is_read_only_then_concurrent_and_explained() {
+    let m = Machine::new("discovery");
+    let child = m.project.join("src");
+    let path = child.to_str().unwrap();
+    let proposal = json_ok(&m.run(&["propose", "--json", "--dir", path]), "propose");
+    assert_eq!(proposal["reason"], "git");
+    assert_eq!(proposal["command"][1], "init");
+    assert_eq!(
+        json_error(&m.run_in(&m.home, &["propose", "--json"]), 2),
+        "refused_directory"
+    );
+    assert!(!m.registry().root().exists());
+    let children: Vec<_> = (0..4)
+        .map(|_| {
+            m.command(&m.project, &["ensure", "--dir", path, "--json"])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let created = children
+        .into_iter()
+        .map(|p| json_ok(&p.wait_with_output().unwrap(), "ensure"))
+        .filter(|j| j["created"] == true)
+        .count();
+    assert_eq!(created, 1);
+    assert_eq!(
+        json_error(&m.run(&["ensure", "--exact", "--dir", path, "--json"]), 2),
+        "inside_workspace"
+    );
+    let existing = json_ok(&m.run(&["propose", "--dir", path, "--json"]), "propose");
+    assert!(existing["command"].is_null());
+    let found = json_ok(
+        &m.run(&["show", "--dir", path, "--explain", "--json"]),
+        "show",
+    );
+    assert_eq!(found["resolution"]["match"], "ancestor");
+    assert!(m
+        .run(&["init", "--dir", path, "--nested", "--name", "child"])
+        .status
+        .success());
+    let found = json_ok(
+        &m.run(&["show", "--dir", path, "--explain", "--json"]),
+        "show",
+    );
+    assert_eq!(found["resolution"]["match"], "exact");
+    assert_eq!(found["resolution"]["parent"], "anvil");
+    let list = json_ok(&m.run(&["list", "--tree", "--json"]), "list");
+    assert_eq!(list["count"], 2);
+    assert_eq!(list["workspaces"][0]["current"], true);
+    assert!(list["workspaces"][0].get("holder").is_none());
+    assert_eq!(stdout(&m.run(&["list", "--names"])), "anvil\nchild\n");
+    assert_eq!(stdout(&m.run(&["list", "--missing", "--names"])), "");
+    let _hold = m
+        .registry()
+        .hold(
+            &Name::parse("child").unwrap(),
+            &Product::parse("demo").unwrap(),
+        )
+        .unwrap();
+    let held = json_ok(&m.run(&["list", "--in-use", "--json"]), "list");
+    assert_eq!(held["count"], 1);
+    assert_eq!(held["workspaces"][0]["holder"], "demo");
+}
+
+#[test]
+fn explained_directory_follows_a_link() {
+    #[cfg(unix)]
+    {
+        let m = Machine::new("link");
+        let link = m.base.join("alias");
+        std::os::unix::fs::symlink(&m.project, &link).unwrap();
+        assert!(m.run(&["ensure", "--dir", "."]).status.success());
+        let shown = json_ok(
+            &m.run(&[
+                "show",
+                "--dir",
+                link.to_str().unwrap(),
+                "--explain",
+                "--json",
+            ]),
+            "show",
+        );
+        assert_eq!(shown["resolution"]["requested"], link.to_str().unwrap());
+        assert_eq!(shown["resolution"]["resolved"], m.project.to_str().unwrap());
+    }
+}
+
+#[test]
+fn an_exact_child_can_precede_its_parent() {
+    let m = Machine::new("child-first");
+    let child = m.project.join("src");
+    let args = [
+        "ensure",
+        "--exact",
+        "--dir",
+        child.to_str().unwrap(),
+        "--json",
+    ];
+    assert_eq!(json_ok(&m.run(&args), "ensure")["created"], true);
+    assert_eq!(json_ok(&m.run(&args), "ensure")["created"], false);
+    assert!(m.run(&["init", "--name", "root"]).status.success());
+    let found = json_ok(&m.run_in(&child, &["show", "--explain", "--json"]), "show");
+    assert_eq!(found["resolution"]["parent"], "root");
+    let folder = m.dir("ordinary");
+    assert_eq!(
+        json_ok(&m.run_in(&folder, &["propose", "--json"]), "propose")["reason"],
+        "directory"
+    );
+}
+
+#[test]
 fn list_shows_every_workspace_and_marks_a_missing_directory() {
     let machine = Machine::new("list");
     let empty = machine.run(&["list"]);

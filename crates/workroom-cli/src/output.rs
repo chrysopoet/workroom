@@ -17,7 +17,7 @@ fn path(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
-fn state(details: &Details) -> &'static str {
+pub fn state(details: &Details) -> &'static str {
     use workroom::DirectoryState;
     match details.state {
         DirectoryState::Present => "present",
@@ -28,7 +28,7 @@ fn state(details: &Details) -> &'static str {
 }
 
 /// A workspace as `show` and `list` print it in JSON.
-fn workspace_json(details: &Details) -> Json {
+pub fn workspace_json(details: &Details) -> Json {
     json!({
         "name": details.workspace.name.as_str(),
         "dir": path(&details.workspace.dir),
@@ -57,26 +57,10 @@ pub fn created(details: &Details) -> Answer {
     }
 }
 
-/// One line per workspace: its name and main directory, and `(missing)` when the directory is gone.
-pub fn listed(all: &[Details], issues: &[workroom::RecordIssue]) -> Answer {
+/// Diagnostics for entries that could not be rendered.
+pub fn diagnostics(issues: &[workroom::RecordIssue]) -> Answer {
     let mut text = String::new();
-    if all.is_empty() && issues.is_empty() {
-        text.push_str("no workspaces; create one with `workroom init`\n");
-    }
-    for details in all {
-        let note = if details.dir_exists {
-            String::new()
-        } else {
-            format!("\t({})", state(details))
-        };
-        let _ = writeln!(
-            text,
-            "{}\t{}{note}",
-            details.workspace.name,
-            details.workspace.dir.display()
-        );
-    }
-    let mut json = json!({ "workspaces": all.iter().map(workspace_json).collect::<Vec<_>>() });
+    let mut json = json!({});
     if !issues.is_empty() {
         json["issues"] = Json::Array(issues.iter().map(|issue| {
             let _ = writeln!(text, "{}\t{}", issue.name, issue.error);

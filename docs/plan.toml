@@ -39,35 +39,6 @@ Compare generated sequences of registration, lookup, holds, moves, renames, dele
 # ---- later
 
 [[item]]
-id = "resolution"
-horizon = "later"
-title = "Explain directory selection and nesting"
-goal = "workspaces"
-design = '''
-Add show --dir PATH and --explain in text and JSON. Return requested and resolved paths, selected root, exact or ancestor match, parent and precedence. Test links, non-Git fallback, child-first and parent-first registration. Explain when --nested is needed. Prevent ineligible proposals including home.
-'''
-
-[[item]]
-id = "propose"
-horizon = "later"
-title = "Preview first use without registration"
-goal = "workspaces"
-after = ["resolution"]
-design = '''
-Expose propose with suggested free name, eligible main directory, discovery reason and a runnable init command. Identify existing ownership first. Check Git and ordinary folders, conflicts and refusal with no writes in both formats.
-'''
-
-[[item]]
-id = "ensure"
-horizon = "later"
-title = "Make repeated initialization safe"
-goal = "workspaces"
-after = ["resolution"]
-design = '''
-Expose ensure --dir PATH using locate_or_create. Return created and workspace, reuse the nearest ancestor by default and support an explicit exact match without silently nesting. Repeat concurrently and verify one creation. Keep init explicit.
-'''
-
-[[item]]
 id = "preview"
 horizon = "later"
 title = "Show and bind the effects of destructive operations"
@@ -78,20 +49,11 @@ Add --dry-run to move, rename and delete with JSON parity and --expect checks fo
 '''
 
 [[item]]
-id = "listing"
-horizon = "later"
-title = "Make list useful for navigation and recovery"
-goal = "workspaces"
-design = '''
-Mark current, nested and missing entries and show a count in compact text. Add --missing, --in-use, --names, --long and --tree. Document combinations, stable ordering and JSON behavior. Keep expensive holder scans opt-in. Test empty and mixed registries.
-'''
-
-[[item]]
 id = "guides"
 horizon = "later"
 title = "Teach common tasks and product integration"
 goal = "workspaces"
-after = ["doctor", "propose", "ensure", "preview", "listing"]
+after = ["doctor", "preview"]
 design = '''
 Reorganize the README around first use, discovery, ordinary and Git projects, nesting, relocation, deletion and recovery. Complete License using the owner's terms. Link tested CLI, automation, integration, storage and troubleshooting guides under docs. Cover Rust and external consumers, caller creation policy, identity, locks, failures and concurrent startup. Check examples against help and schema.
 '''

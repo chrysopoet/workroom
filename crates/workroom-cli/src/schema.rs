@@ -42,7 +42,7 @@ fn commands() -> Json {
         };
         commands[name] = json!({
             "arguments":args, "effect":command.get_about().map(ToString::to_string),
-            "writes":matches!(name, "init"|"move"|"rename"|"delete"),
+            "writes":matches!(name, "init"|"move"|"rename"|"delete"|"ensure"),
             "prompt":prompt, "required_unattended":unattended,
             "dry_run":command.get_arguments().any(|a| a.get_long()==Some("dry-run")),
             "output":if name=="schema" { "document" } else { name }
@@ -76,6 +76,10 @@ pub fn document() -> Json {
                 "properties": {
                     "name": { "type": "string", "description": "The workspace name." },
                     "dir": { "type": "string", "description": "The real path of the main directory." },
+                    "current":{"type":"boolean"},"parent":{"type":["string","null"]},"holder":{"type":["string","null"]},
+                    "resolution":{"type":"object","additionalProperties":false,"required":["requested","resolved","selected","match","parent","precedence"],"properties":{
+                        "requested":{"type":"string"},"resolved":{"type":"string"},"selected":{"type":"string"},"match":{"enum":["exact","ancestor"]},"parent":{"type":["string","null"]},"precedence":{"type":"string"}
+                    }},
                     "exists": { "type": "boolean", "description": "True only when the directory was confirmed present." },
                     "state": { "enum": ["present", "missing", "inaccessible", "unknown"] },
                     "folder": { "type": "string", "description": "The workspace folder, which holds the data directory of each product." },
@@ -92,10 +96,14 @@ pub fn document() -> Json {
             "init": { "$ref": "#/$defs/workspace" },
             "list": { "type": "object", "required": ["workspaces"], "additionalProperties": false,
                 "properties": {
+                    "count":{"type":"integer"},
                     "issues": { "type": "array", "items": { "type": "object", "required": ["name","path","message"], "additionalProperties": false, "properties": {
                         "name": {"type":"string"}, "path":{"type":"string"}, "message":{"type":"string"}
                     } } },
                     "workspaces": { "type": "array", "items": { "$ref": "#/$defs/workspace" } } } },
+            "propose":{"type":"object","required":["name","dir","reason","command"],"additionalProperties":false,"properties":{
+                "name":{"type":"string"},"dir":{"type":"string"},"reason":{"enum":["git","directory","registered"]},"command":{"type":["array","null"],"items":{"type":"string"}}}},
+            "ensure":{"type":"object","required":["created","workspace"],"additionalProperties":false,"properties":{"created":{"type":"boolean"},"workspace":{"$ref":"#/$defs/workspace"}}},
             "show": { "$ref": "#/$defs/workspace" },
             "move": { "$ref": "#/$defs/workspace" },
             "rename": { "type": "object", "required": ["old", "workspace"], "additionalProperties": false,
