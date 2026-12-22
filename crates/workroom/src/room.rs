@@ -4,6 +4,17 @@ use std::path::{Path, PathBuf};
 
 use crate::{Directories, Error, Name, Product, Registry, Workspace};
 
+/// Keep this value alive while using the selected product data.
+#[derive(Debug)]
+pub struct Opened<H> {
+    /// Registration at acquisition time. Its main directory may subsequently move.
+    pub workspace: Workspace,
+    /// Product data protected by the hold.
+    pub data_dir: PathBuf,
+    /// Prevents rename and deletion until dropped.
+    pub hold: H,
+}
+
 /// A workspace with what a caller shows of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Details {
@@ -175,6 +186,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
         let name = Name::parse(name)?;
         let dir = self.directories.resolve(dir)?;
         self.refuse_if_never_main(&dir)?;
+        let _change = self.registry.begin_change()?;
         let existing = self.registry.list()?;
         check_directory(&existing, &dir, nested, None)?;
         if self.is_used(&existing, &name, None)? {
@@ -217,6 +229,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     /// [`Workroom::create`] apply to the directory, except that the workspace's own is allowed.
     pub fn move_to(&self, name: &str, dir: &Path, nested: bool) -> Result<Details, Error> {
         let dir = self.directories.resolve(dir)?;
+        let _change = self.registry.begin_change()?;
         let existing = self.registry.list()?;
         let found = named(existing.clone(), name)?;
         if found.dir == dir {
@@ -237,6 +250,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     /// [`Error::InUse`].
     pub fn rename(&self, old: &str, new: &str) -> Result<Renamed, Error> {
         let new = Name::parse(new)?;
+        let _change = self.registry.begin_change()?;
         let existing = self.registry.list()?;
         let found = named(existing.clone(), old)?;
         if self.is_used(&existing, &new, Some(&found.name))? {
@@ -256,6 +270,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     /// Deletes a workspace and the data of every product in it. Its main directory is never touched.
     /// A held workspace is [`Error::InUse`]. Returns what was deleted.
     pub fn delete(&self, name: &str) -> Result<Details, Error> {
+        let _change = self.registry.begin_change()?;
         let found = named(self.registry.list()?, name)?;
         self.refuse_if_held(&found.name)?;
         let details = self.details(found);
@@ -273,7 +288,22 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     /// The data directory of a product in a workspace, made, for its owner only, when it is first
     /// asked for.
     pub fn data_dir(&self, name: &Name, product: &Product) -> Result<PathBuf, Error> {
+        let _change = self.registry.begin_change()?;
         self.registry.open_data_dir(name, product)
+    }
+
+    /// Locate an existing registration and acquire its product data under one registry lock.
+    /// Reopen by directory after releasing a hold, since the name may have changed.
+    pub fn open(&self, dir: &Path, product: &Product) -> Result<Opened<R::Hold>, Error> {
+        let _change = self.registry.begin_change()?;
+        let workspace = self.locate(dir)?;
+        let hold = self.registry.hold_in_change(&workspace.name, product)?;
+        let data_dir = self.registry.open_data_dir(&workspace.name, product)?;
+        Ok(Opened {
+            workspace,
+            data_dir,
+            hold,
+        })
     }
 
     fn details(&self, workspace: Workspace) -> Details {

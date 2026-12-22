@@ -18,7 +18,7 @@ Stage: incubating.
 
 A workspace is a name and the main directory of a project, recorded in the user's data folder, with a folder beside the record for each product's data. A directory belongs to the workspace of the nearest main directory above it, and a directory inside another workspace needs an explicit choice. The rules are in [the core](crates/workroom/README.md), and the storage and its changes are in [the file-system adapter](crates/workroom-fs/README.md).
 
-A product that works in a workspace holds it with a lock that the system releases when the product stops or dies. A rename or a delete is refused while any product holds the workspace. The lock is a file, so a program written in any language can hold a workspace too. What a product keeps in its folder is its own: workroom never reads it. A product's use of the library is shown in [the consumer test](crates/workroom-consumer/README.md).
+A product that works in a workspace holds it with a lock that the system releases when the product stops or dies. A rename or a delete is refused while any product holds the workspace. Use `Workroom::open` to obtain the workspace, product directory and hold together. Other languages can follow the [lock protocol](docs/holds.md). What a product keeps in its folder is its own: workroom never reads it. A product's use of the library is shown in [the consumer test](crates/workroom-consumer/README.md).
 
 ## Quick start
 
@@ -59,3 +59,5 @@ folder: ~/.chrysopoet/workspaces/anvil
 - **Crates:** each has its own README in [`crates/`](crates/): [core](crates/workroom/README.md), [file-system adapter](crates/workroom-fs/README.md), [terminal prompts](crates/workroom-prompt/README.md), [command](crates/workroom-cli/README.md), [test kit](crates/workroom-testkit/README.md), [consumer test](crates/workroom-consumer/README.md).
 
 ## License
+
+No license has been specified.

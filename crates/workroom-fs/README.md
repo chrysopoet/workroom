@@ -21,7 +21,7 @@ let room = workroom_fs::workroom(&place);     // the workspaces of that home
 
 - **A folder is a workspace** when its name is a valid name and its record exists. Any other folder, such as a hidden one being built or deleted, is not. A folder without a record still holds its name.
 - **Every change is one step:** a new workspace is built in a hidden folder and renamed into place; a new main directory is written beside the record and renamed over it; a deleted workspace is renamed out of the way before it is removed.
-- **A hold** is a shared lock on `in-use`, so several programs hold one workspace at once. A rename or a delete tries an exclusive lock on each product's `in-use`, and is refused when one is held. The system releases a lock when its holder stops or dies. The file and the lock are the whole protocol, so a program in another language can hold a workspace too.
+- **A hold** is a shared lock on `in-use`, so several programs hold one workspace at once. A rename or a delete tries an exclusive lock on each product's `in-use`, and is refused when one is held. The system releases a lock when its holder stops or dies. Follow the [registry and product lock protocol](../../docs/holds.md) during acquisition.
 - **The folders are for their owner only** (mode 700) on systems that have such a mode.
 - **The home directory** is the user's home on every system, as the standard library finds it.
 - **The folder of the products' data** is `~/.chrysopoet`: no main directory is inside it. A registry made with `FsRegistry::new(root)` uses `root` for it.

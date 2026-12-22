@@ -28,6 +28,7 @@ struct State {
 /// A registry in memory. Clones share one registry, so a test can look at what the core did.
 #[derive(Clone, Default)]
 pub struct MemoryRegistry {
+    changes: Arc<Mutex<()>>,
     state: Arc<Mutex<State>>,
 }
 
@@ -74,6 +75,10 @@ fn no_such(name: &Name) -> Error {
 
 impl Registry for MemoryRegistry {
     type Hold = MemoryHold;
+
+    fn begin_change(&self) -> Result<impl Sized + '_, Error> {
+        Ok(self.changes.lock().unwrap_or_else(|e| e.into_inner()))
+    }
 
     fn list(&self) -> Result<Vec<Workspace>, Error> {
         self.lock()
@@ -160,7 +165,7 @@ impl Registry for MemoryRegistry {
             .map(|(_, product)| product.clone()))
     }
 
-    fn hold(&self, name: &Name, product: &Product) -> Result<MemoryHold, Error> {
+    fn hold_in_change(&self, name: &Name, product: &Product) -> Result<MemoryHold, Error> {
         self.open_data_dir(name, product)?;
         let key = (name.to_string(), product.to_string());
         *self.lock().holds.entry(key.clone()).or_default() += 1;
