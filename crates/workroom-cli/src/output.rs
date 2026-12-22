@@ -17,12 +17,23 @@ fn path(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
+fn state(details: &Details) -> &'static str {
+    use workroom::DirectoryState;
+    match details.state {
+        DirectoryState::Present => "present",
+        DirectoryState::Missing => "missing",
+        DirectoryState::Inaccessible => "inaccessible",
+        DirectoryState::Unknown => "unknown",
+    }
+}
+
 /// A workspace as `show` and `list` print it in JSON.
 fn workspace_json(details: &Details) -> Json {
     json!({
         "name": details.workspace.name.as_str(),
         "dir": path(&details.workspace.dir),
         "exists": details.dir_exists,
+        "state": state(details),
         "folder": path(&details.folder),
     })
 }
@@ -47,16 +58,16 @@ pub fn created(details: &Details) -> Answer {
 }
 
 /// One line per workspace: its name and main directory, and `(missing)` when the directory is gone.
-pub fn listed(all: &[Details]) -> Answer {
+pub fn listed(all: &[Details], issues: &[workroom::RecordIssue]) -> Answer {
     let mut text = String::new();
-    if all.is_empty() {
+    if all.is_empty() && issues.is_empty() {
         text.push_str("no workspaces; create one with `workroom init`\n");
     }
     for details in all {
         let note = if details.dir_exists {
-            ""
+            String::new()
         } else {
-            "\t(missing)"
+            format!("\t({})", state(details))
         };
         let _ = writeln!(
             text,
@@ -65,14 +76,26 @@ pub fn listed(all: &[Details]) -> Answer {
             details.workspace.dir.display()
         );
     }
-    Answer {
-        text,
-        json: json!({ "workspaces": all.iter().map(workspace_json).collect::<Vec<_>>() }),
+    let mut json = json!({ "workspaces": all.iter().map(workspace_json).collect::<Vec<_>>() });
+    if !issues.is_empty() {
+        json["issues"] = Json::Array(issues.iter().map(|issue| {
+            let _ = writeln!(text, "{}\t{}", issue.name, issue.error);
+            let record = match &issue.error {
+                workroom::Error::Unusable { path, .. } => path.display().to_string(),
+                _ => String::new(),
+            };
+            json!({"name": issue.name.as_str(), "path": record, "message": issue.error.to_string()})
+        }).collect());
     }
+    Answer { text, json }
 }
 
 pub fn shown(details: &Details) -> Answer {
-    let missing = if details.dir_exists { "" } else { " (missing)" };
+    let missing = if details.dir_exists {
+        String::new()
+    } else {
+        format!(" ({})", state(details))
+    };
     Answer {
         text: format!(
             "name: {}\nmain directory: {}{missing}\nfolder: {}\n",

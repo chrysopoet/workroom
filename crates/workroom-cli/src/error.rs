@@ -13,6 +13,10 @@ include!("../../../shared/error_codes.rs");
 #[derive(Debug)]
 pub enum CliError {
     Usage(String),
+    Output {
+        committed: bool,
+        error: io::Error,
+    },
     /// A prompt could not be read or written.
     Prompt(io::Error),
     /// A question would be needed, but there is no terminal to ask on. The flag that answers it.
@@ -27,6 +31,7 @@ fn name() -> Name {
 
 error_codes! {
     CliError;
+    CliError::Output { .. } => "output", CliError::Output { committed: true, error: io::Error::other("x") };
     CliError::Usage(_) => "usage", CliError::Usage("x".into());
     CliError::Prompt(_) => "prompt", CliError::Prompt(io::Error::other("x"));
     CliError::NoTerminal(_) => "no_terminal", CliError::NoTerminal("--yes");
@@ -46,9 +51,51 @@ error_codes! {
 }
 
 impl CliError {
+    pub fn details(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Self::NoTerminal(flag) => json!({"flag":flag}),
+            Self::Usage(message) => json!({"usage":message}),
+            Self::Output { committed, .. } => {
+                json!({"committed":committed,"operation":"write_stdout"})
+            }
+            Self::Prompt(_) => json!({"operation":"prompt"}),
+            Self::Workroom(error) => match error {
+                Error::NameTaken(name) | Error::NoSuchWorkspace(name) => json!({"name":name}),
+                Error::InvalidName(name) | Error::InvalidProduct(name) => json!({
+                    "name":name,"suggestion":workroom::Name::from_dir_name(name).as_str(),
+                    "rule":"portable_name","max_length":workroom::MAX_NAME_LEN
+                }),
+                Error::NoSuchDirectory(dir) => json!({"directory":dir.display().to_string()}),
+                Error::RefusedDirectory(dir) => {
+                    json!({"directory":dir.display().to_string(),"rule":"protected_root"})
+                }
+                Error::DirectoryTaken { workspace, dir } => {
+                    json!({"name":workspace.as_str(),"directory":dir.display().to_string(),"suggestion":format!("workroom show {workspace}")})
+                }
+                Error::InsideWorkspace { workspace, dir } => {
+                    json!({"parent":workspace.as_str(),"directory":dir.display().to_string(),"flag":"--nested"})
+                }
+                Error::InUse { workspace, product } => {
+                    json!({"name":workspace.as_str(),"holder":product})
+                }
+                Error::NotConfirmed(name) => {
+                    json!({"name":name.as_str(),"rule":"exact_confirmation"})
+                }
+                Error::Unusable { path, kind, .. } => {
+                    json!({"path":path.display().to_string(),"reason":format!("{kind:?}")})
+                }
+                Error::NoHome | Error::NoWorkspace => json!({}),
+            },
+        }
+    }
+
     pub fn exit_code(&self) -> u8 {
         match self {
-            Self::Prompt(_) | Self::Workroom(Error::NoHome | Error::Unusable { .. }) => 1,
+            Self::Output { error, .. } if error.kind() == io::ErrorKind::BrokenPipe => 141,
+            Self::Output { .. }
+            | Self::Prompt(_)
+            | Self::Workroom(Error::NoHome | Error::Unusable { .. }) => 1,
             Self::Usage(_) | Self::NoTerminal(_) | Self::Workroom(_) => 2,
         }
     }
@@ -57,6 +104,9 @@ impl CliError {
 impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Output { committed: true, error } => write!(f, "change committed but output failed ({error}). Inspect workroom list before retrying"),
+            Self::Output { committed: false, error } => write!(f, "cannot write result: {error}"),
+            Self::Workroom(error @ Error::DirectoryTaken { workspace, .. }) => write!(f, "{error}; see it with `workroom show {workspace}`"),
             Self::Usage(detail) => write!(f, "{detail}"),
             Self::Prompt(error) => write!(f, "could not ask on the terminal: {error}"),
             Self::NoTerminal(flag) => write!(f, "there is no terminal to ask on; pass {flag}"),
@@ -71,7 +121,6 @@ fn next_step(error: &Error) -> &'static str {
         Error::NoWorkspace => "; run `workroom init` to create one",
         Error::InsideWorkspace { .. } => "; use --nested to make a separate workspace here",
         Error::NameTaken(_) => "; choose another name",
-        Error::DirectoryTaken { .. } => "; see it with `workroom show`",
         Error::InUse { .. } => "; stop it and try again",
         Error::RefusedDirectory(_) => "; run it in a project's folder, or name one with --dir",
         _ => "",

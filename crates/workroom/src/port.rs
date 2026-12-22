@@ -5,6 +5,37 @@ use std::path::{Path, PathBuf};
 
 use crate::{Error, Name, Product, Workspace};
 
+/// Result of inspecting a main directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryState {
+    /// A directory exists.
+    Present,
+    /// The directory is absent.
+    Missing,
+    /// Permission was denied.
+    Inaccessible,
+    /// Another error prevented inspection.
+    Unknown,
+}
+
+/// A record excluded from inspection.
+#[derive(Debug)]
+pub struct RecordIssue {
+    /// Registered or reserved name.
+    pub name: Name,
+    /// Failure with the record path.
+    pub error: Error,
+}
+
+/// Independently readable records and the records that could not be loaded.
+#[derive(Debug, Default)]
+pub struct Inventory {
+    /// Valid registrations.
+    pub entries: Vec<Workspace>,
+    /// Failed reads, by name.
+    pub issues: Vec<RecordIssue>,
+}
+
 /// Where the workspaces are recorded. Every implementation passes the contract in
 /// `workroom-testkit`. It checks nothing a caller could get wrong: [`crate::Workroom`] decides, and
 /// calls a registry only with what it has checked.
@@ -20,6 +51,14 @@ pub trait Registry {
 
     /// Every workspace, sorted by name.
     fn list(&self) -> Result<Vec<Workspace>, Error>;
+
+    /// Partial results for inspection only. Ownership decisions require the complete list.
+    fn inspect(&self) -> Result<Inventory, Error> {
+        Ok(Inventory {
+            entries: self.list()?,
+            issues: Vec::new(),
+        })
+    }
 
     /// Whether something holds this name already, whatever its letter case, even if it is not a
     /// workspace, such as a folder left by a crash.
@@ -72,6 +111,15 @@ pub trait Directories {
 
     /// Whether the directory exists.
     fn exists(&self, dir: &Path) -> bool;
+
+    /// Distinguish an absent directory from a failed lookup.
+    fn state(&self, dir: &Path) -> DirectoryState {
+        if self.exists(dir) {
+            DirectoryState::Present
+        } else {
+            DirectoryState::Missing
+        }
+    }
 
     /// Whether the directory is the root of a repository: it holds `.git`, a folder or a file.
     fn is_repository_root(&self, dir: &Path) -> bool;

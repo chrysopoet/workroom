@@ -181,6 +181,66 @@ fn the_folders_are_for_their_owner_only() {
 }
 
 #[test]
+fn damaged_records_are_isolated_but_changes_need_complete_ownership() {
+    let scratch = Scratch::new("mixed");
+    let room = scratch.room();
+    let healthy = room.create("ok", &scratch.dir("project"), false).unwrap();
+    scratch.dir("root/missing");
+    fs::write(scratch.dir("root/bad/workroom").join(RECORD_FILE), [255]).unwrap();
+    fs::write(
+        scratch.dir("root/relative/workroom").join(RECORD_FILE),
+        "relative",
+    )
+    .unwrap();
+    scratch.dir("root/unreadable/workroom/workspace");
+    let (entries, issues) = room.inspect().unwrap();
+    assert_eq!(entries, vec![healthy.clone()]);
+    assert_eq!(issues.len(), 4);
+    assert_eq!(room.show("ok").unwrap(), healthy);
+    assert!(matches!(room.show("bad"), Err(Error::Unusable { .. })));
+    assert!(room.move_to("ok", &scratch.dir("next"), false).is_err());
+    assert!(room.delete("ok").is_err());
+    assert_eq!(room.show("ok").unwrap(), healthy);
+}
+
+#[cfg(unix)]
+#[test]
+fn non_unicode_paths_are_refused_and_lookup_failures_are_distinct() {
+    use std::os::unix::ffi::OsStrExt;
+    use workroom::{Directories, DirectoryState};
+    let scratch = Scratch::new("paths");
+    let room = scratch.room();
+    let bad = scratch.0.join(std::ffi::OsStr::from_bytes(&[255]));
+    // Some file systems reject the component before Workroom can resolve it.
+    if fs::create_dir(&bad).is_ok() {
+        assert!(matches!(
+            FsDirectories.resolve(&bad),
+            Err(Error::Unusable { .. })
+        ));
+    }
+    assert!(room.create("bad", &bad, false).is_err());
+    let original = room.create("ok", &scratch.dir("a b"), false).unwrap();
+    assert!(room.move_to("ok", &bad, false).is_err());
+    assert_eq!(room.show("ok").unwrap(), original);
+    let loop_path = scratch.0.join("loop");
+    std::os::unix::fs::symlink(&loop_path, &loop_path).unwrap();
+    assert_eq!(FsDirectories.state(&loop_path), DirectoryState::Unknown);
+    assert_eq!(
+        FsDirectories.state(&scratch.0.join("absent")),
+        DirectoryState::Missing
+    );
+    use std::os::unix::fs::PermissionsExt;
+    let parent = scratch.dir("private");
+    let child = scratch.dir("private/child");
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o0)).unwrap();
+    let state = FsDirectories.state(&child);
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+    if state != DirectoryState::Present {
+        assert_eq!(state, DirectoryState::Inaccessible);
+    }
+}
+
+#[test]
 fn a_folder_without_a_record_still_holds_its_name() {
     let scratch = Scratch::new("leftover");
     scratch.dir("root/app");
