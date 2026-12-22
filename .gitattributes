@@ -1,0 +1,2 @@
+# Match the bytes emitted by the schema printer on every host.
+crates/workroom-cli/tests/snapshots/schema.json text eol=lf
