@@ -3,7 +3,6 @@
 //! schema the command prints.
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -64,26 +63,48 @@ impl Machine {
     }
 
     /// Runs the command as if on a terminal, with `answer` typed.
+    #[cfg(unix)]
     fn answer(&self, args: &[&str], answer: &str) -> Output {
         self.answer_in(&self.project, args, answer)
     }
 
+    #[cfg(unix)]
     fn answer_in(&self, cwd: &Path, args: &[&str], answer: &str) -> Output {
-        let mut child = self
-            .command(cwd, args)
-            .env("WORKROOM_ASSUME_TERMINAL", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
+        // Keep stdout as a pipe and attach real terminal descriptors for questions.
+        Command::new("python3")
+            .arg("-c")
+            .arg(
+                r#"
+import os, pty, subprocess, sys, termios
+master, slave = pty.openpty()
+mode = termios.tcgetattr(slave)
+mode[3] &= ~termios.ECHO
+mode[1] &= ~termios.ONLCR
+termios.tcsetattr(slave, termios.TCSANOW, mode)
+p = subprocess.Popen(sys.argv[2:], stdin=slave, stderr=slave)
+os.write(master, sys.argv[1].encode() or b'\x04')
+try:
+    code = p.wait(timeout=10)
+finally:
+    if p.poll() is None:
+        p.kill()
+        p.wait()
+os.set_blocking(master, False)
+try:
+    sys.stderr.buffer.write(os.read(master, 65536))
+except BlockingIOError:
+    pass
+sys.exit(code)
+"#,
+            )
+            .arg(answer)
+            .arg(env!("CARGO_BIN_EXE_workroom"))
+            .args(args)
+            .current_dir(cwd)
+            .env("HOME", &self.home)
+            .env("USERPROFILE", &self.home)
+            .output()
             .unwrap()
-            .write_all(answer.as_bytes())
-            .unwrap();
-        child.wait_with_output().unwrap()
     }
 
     fn registry(&self) -> FsRegistry {
@@ -192,6 +213,35 @@ fn init_says_what_it_did_in_text() {
 }
 
 #[test]
+fn simulated_terminal_environment_cannot_enable_prompts() {
+    let machine = Machine::new("pipe");
+    let output = machine
+        .command(&machine.project, &["init", "--json"])
+        .env("WORKROOM_ASSUME_TERMINAL", "1")
+        .output()
+        .unwrap();
+    assert_eq!(json_error(&output, 2), "no_terminal");
+}
+
+#[cfg(unix)]
+#[test]
+fn unattended_terminal_and_eof_never_authorize_changes() {
+    let machine = Machine::new("no-input");
+    let denied = machine.answer(&["init", "--non-interactive", "--json"], "app\n");
+    assert_eq!(json_error(&denied, 2), "no_terminal");
+    assert!(!machine.answer(&["init"], "").status.success());
+    assert!(!machine.registry().root().exists());
+    assert!(machine.run(&["init", "--name", "app"]).status.success());
+    let refused = machine.answer(&["--non-interactive", "delete", "app"], "app\n");
+    assert!(stderr(&refused).contains("--yes"));
+    assert!(!machine
+        .answer(&["delete", "app"], " app \n")
+        .status
+        .success());
+    assert!(machine.run(&["show", "app"]).status.success());
+}
+
+#[test]
 fn init_without_a_name_and_without_a_terminal_names_the_flag() {
     let machine = Machine::new("no-terminal");
     assert_eq!(
@@ -206,6 +256,7 @@ fn init_without_a_name_and_without_a_terminal_names_the_flag() {
 }
 
 #[test]
+#[cfg(unix)]
 fn init_on_a_terminal_offers_a_free_name() {
     let machine = Machine::new("prompt");
     let other = machine.dir("elsewhere/anvil");
@@ -227,6 +278,7 @@ fn init_on_a_terminal_offers_a_free_name() {
 }
 
 #[test]
+#[cfg(unix)]
 fn init_in_a_subfolder_asks_for_the_main_directory_with_the_repository_as_default() {
     let machine = Machine::new("subfolder");
     let src = machine.project.join("src");
@@ -246,6 +298,7 @@ fn init_in_a_subfolder_asks_for_the_main_directory_with_the_repository_as_defaul
 }
 
 #[test]
+#[cfg(unix)]
 fn init_in_a_subfolder_takes_that_folder_when_the_answer_is_a_dot() {
     let machine = Machine::new("dot");
     let src = machine.project.join("src");
@@ -269,6 +322,7 @@ fn init_with_no_terminal_in_a_subfolder_uses_the_repository_and_says_so() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_typed_name_is_used() {
     let machine = Machine::new("typed");
     let created = json_ok(&machine.answer(&["--json", "init"], "mine\n"), "init");
@@ -449,6 +503,7 @@ fn rename_moves_every_products_data() {
 }
 
 #[test]
+#[cfg(unix)]
 fn delete_needs_confirmation_and_never_touches_the_project() {
     let machine = Machine::new("delete");
     fs::write(machine.project.join("keep.txt"), "mine").unwrap();
@@ -587,6 +642,45 @@ fn help_and_version_go_to_standard_output() {
             "{args:?}"
         );
     }
+}
+
+#[test]
+fn schema_version_and_actionable_errors() {
+    let contract = schema();
+    assert_eq!(contract["interface_version"], 2);
+    assert_eq!(contract["product_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        contract["commands"]["init"]["required_unattended"],
+        "--name"
+    );
+    let machine = Machine::new("context");
+    let usage = stderr(&machine.run(&["rename", "old"]));
+    assert!(
+        usage.contains("<NEW>") && usage.contains("Usage:") && usage.lines().count() == 1,
+        "{usage}"
+    );
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = machine
+        .command(&machine.project, &["--json", "init", "--name", "owner"])
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(json_error(&output, 141), "output");
+    let failure: Json = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(failure["error"]["details"]["committed"], true);
+    let conflict = machine.run(&["init", "--json", "--name", "new", "--dir", "."]);
+    assert_eq!(json_error(&conflict, 2), "directory_taken");
+    let failure: Json = serde_json::from_slice(&conflict.stderr).unwrap();
+    assert_eq!(
+        failure["error"]["details"]["suggestion"],
+        "workroom show owner"
+    );
+    let damaged = machine.registry().root().join("broken/workroom");
+    fs::create_dir_all(&damaged).unwrap();
+    let result = json_ok(&machine.run(&["list", "--json"]), "list");
+    assert_eq!(result["issues"][0]["name"], "broken");
+    assert_eq!(result["workspaces"][0]["state"], "present");
 }
 
 #[test]

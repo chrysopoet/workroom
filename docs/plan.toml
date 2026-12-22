@@ -8,30 +8,10 @@ adr = "bnsa"
 # ---- next
 
 [[item]]
-id = "paths"
-horizon = "next"
-title = "Round-trip paths and classify lookup failures"
-goal = "workspaces"
-design = '''
-Preserve paths exactly through registration, move, lookup and output or reject unsupported paths before writing. Exercise non-UTF-8 paths where supported, links, missing directories and permission failures. Distinguish missing, inaccessible and unknown states.
-'''
-
-[[item]]
-id = "records"
-horizon = "next"
-title = "Keep healthy workspaces inspectable"
-goal = "workspaces"
-after = ["paths"]
-design = '''
-Isolate malformed, unreadable and missing records. Report affected names and paths, keep independent healthy entries readable and refuse writes if uniqueness or ownership cannot be established. Test mixed registries.
-'''
-
-[[item]]
 id = "deletion"
 horizon = "next"
 title = "Report deletion outcomes and recover interrupted cleanup"
 goal = "workspaces"
-after = ["records"]
 design = '''
 Distinguish refusal, failure before commit, removal with outstanding cleanup and completion. Interrupt each stage and retry after reusing the name. Identify the exact leftover and document a verified recovery path that preserves the replacement and project files.
 '''
@@ -59,35 +39,6 @@ Compare generated sequences of registration, lookup, holds, moves, renames, dele
 # ---- later
 
 [[item]]
-id = "schema"
-horizon = "later"
-title = "Version the machine interface and describe commands"
-goal = "workspaces"
-design = '''
-Expose interface and product versions. Generate command inputs from the parser, including types, defaults and conditional requirements. Describe effects, prompts, dry runs, errors, exits and outputs. Distinguish terminal answers from structured input. Snapshot and validate successful and refused calls against supported versions. Document breaking changes including additions to closed schemas.
-'''
-
-[[item]]
-id = "errors"
-horizon = "later"
-title = "Provide actionable errors in both formats"
-goal = "workspaces"
-after = ["schema", "records"]
-design = '''
-Keep missing argument names and command usage on one line. For --dir conflicts suggest show with the actual owner. Return stable details for names, suggestions, directories, parents, holders, flags, validation rules, refusal reasons and failed operations. Cover malformed calls and output failures including broken pipes. Report committed changes before suggesting a retry.
-'''
-
-[[item]]
-id = "interaction"
-horizon = "later"
-title = "Guarantee unattended execution and explicit consent"
-goal = "workspaces"
-after = ["schema"]
-design = '''
-Add global --non-interactive independent of --json. Test under a pseudo-terminal and pipes. Missing answers fail immediately with the required flag. EOF cancels creation, Enter accepts defaults and deletion compares the exact name without trimming surrounding spaces. Isolate WORKROOM_ASSUME_TERMINAL in tests. Verify unchanged state on cancellation.
-'''
-
-[[item]]
 id = "resolution"
 horizon = "later"
 title = "Explain directory selection and nesting"
@@ -101,7 +52,7 @@ id = "propose"
 horizon = "later"
 title = "Preview first use without registration"
 goal = "workspaces"
-after = ["resolution", "schema"]
+after = ["resolution"]
 design = '''
 Expose propose with suggested free name, eligible main directory, discovery reason and a runnable init command. Identify existing ownership first. Check Git and ordinary folders, conflicts and refusal with no writes in both formats.
 '''
@@ -111,7 +62,7 @@ id = "ensure"
 horizon = "later"
 title = "Make repeated initialization safe"
 goal = "workspaces"
-after = ["resolution", "interaction"]
+after = ["resolution"]
 design = '''
 Expose ensure --dir PATH using locate_or_create. Return created and workspace, reuse the nearest ancestor by default and support an explicit exact match without silently nesting. Repeat concurrently and verify one creation. Keep init explicit.
 '''
@@ -121,7 +72,7 @@ id = "preview"
 horizon = "later"
 title = "Show and bind the effects of destructive operations"
 goal = "workspaces"
-after = ["deletion", "interaction"]
+after = ["deletion"]
 design = '''
 Add --dry-run to move, rename and delete with JSON parity and --expect checks for stale targets. Show previous and proposed roots, name and data changes. Explain that move only changes registration. Before deletion identify preserved project files, removed data folder and products by folder name without reading their data. Revalidate after confirmation and test replacement during the prompt.
 '''
@@ -131,7 +82,6 @@ id = "listing"
 horizon = "later"
 title = "Make list useful for navigation and recovery"
 goal = "workspaces"
-after = ["records", "schema"]
 design = '''
 Mark current, nested and missing entries and show a count in compact text. Add --missing, --in-use, --names, --long and --tree. Document combinations, stable ordering and JSON behavior. Keep expensive holder scans opt-in. Test empty and mixed registries.
 '''
@@ -141,7 +91,7 @@ id = "guides"
 horizon = "later"
 title = "Teach common tasks and product integration"
 goal = "workspaces"
-after = ["doctor", "errors", "propose", "ensure", "preview", "listing"]
+after = ["doctor", "propose", "ensure", "preview", "listing"]
 design = '''
 Reorganize the README around first use, discovery, ordinary and Git projects, nesting, relocation, deletion and recovery. Complete License using the owner's terms. Link tested CLI, automation, integration, storage and troubleshooting guides under docs. Cover Rust and external consumers, caller creation policy, identity, locks, failures and concurrent startup. Check examples against help and schema.
 '''

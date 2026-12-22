@@ -22,10 +22,6 @@ use output::Answer;
 /// The exit code when standard output is closed before everything was written.
 const EXIT_OUTPUT_CLOSED: u8 = 141;
 
-/// When set to `1`, the session is treated as a terminal, so tests can answer prompts through a
-/// pipe. For tests only.
-const ASSUME_TERMINAL: &str = "WORKROOM_ASSUME_TERMINAL";
-
 /// The root help ends with this: what the product is for, and how to start. A test checks that each
 /// command in it is a real command, so it cannot go stale unseen.
 const START_HERE: &str =
@@ -49,6 +45,9 @@ struct Cli {
     /// Print the result, or the error, as JSON.
     #[arg(long, global = true)]
     json: bool,
+    /// Never prompt, even on a terminal. Supply --name for init and --yes for delete.
+    #[arg(long, global = true)]
+    non_interactive: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -117,12 +116,23 @@ fn main() -> ExitCode {
         Err(error) => return parse_failure(error, wants_json(std::env::args_os())),
     };
     let as_json = cli.json;
-    match run(cli.command) {
-        Ok(answer) => write_out(&if as_json {
-            output::json_text(&answer.json)
-        } else {
-            answer.text
-        }),
+    let committed = matches!(
+        &cli.command,
+        Command::Init { .. }
+            | Command::Move { .. }
+            | Command::Rename { .. }
+            | Command::Delete { .. }
+    );
+    match run(cli.command, !cli.non_interactive && interactive()) {
+        Ok(answer) => deliver(
+            &if as_json {
+                output::json_text(&answer.json)
+            } else {
+                answer.text
+            },
+            as_json,
+            committed,
+        ),
         Err(error) => {
             report(&error, as_json);
             ExitCode::from(error.exit_code())
@@ -132,18 +142,20 @@ fn main() -> ExitCode {
 
 /// Writes the result. A closed output, as when piped into `head`, is exit code 141, not a crash.
 fn write_out(text: &str) -> ExitCode {
+    deliver(text, false, false)
+}
+
+fn deliver(text: &str, as_json: bool, committed: bool) -> ExitCode {
     let mut out = io::stdout().lock();
     match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => {
-            ExitCode::from(EXIT_OUTPUT_CLOSED)
-        }
         Err(error) => {
-            let _ = writeln!(
-                io::stderr(),
-                "workroom: could not write the result: {error}"
-            );
-            ExitCode::from(1)
+            if !committed && error.kind() == io::ErrorKind::BrokenPipe {
+                return ExitCode::from(EXIT_OUTPUT_CLOSED);
+            }
+            let failure = CliError::Output { committed, error };
+            report(&failure, as_json);
+            ExitCode::from(failure.exit_code())
         }
     }
 }
@@ -151,7 +163,7 @@ fn write_out(text: &str) -> ExitCode {
 /// One line on standard error: `workroom: <message>`, or a JSON object with the error's code.
 fn report(error: &CliError, as_json: bool) {
     let line = if as_json {
-        serde_json::json!({ "error": { "code": error.code(), "message": error.to_string() } })
+        serde_json::json!({ "error": { "code": error.code(), "message": error.to_string(), "details": error.details() } })
             .to_string()
     } else {
         format!("workroom: {error}")
@@ -186,7 +198,15 @@ fn parse_failure(error: clap::Error, as_json: bool) -> ExitCode {
             {
                 "a command is needed; see --help".to_string()
             } else {
-                format!("{first}; see --help")
+                rendered
+                    .lines()
+                    .take_while(|line| !line.starts_with("For more information"))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .trim_start_matches("error: ")
+                    .to_string()
             };
             report(&CliError::Usage(message), as_json);
             ExitCode::from(2)
@@ -196,8 +216,7 @@ fn parse_failure(error: clap::Error, as_json: bool) -> ExitCode {
 
 /// Whether the user can be asked a question: standard input and standard error are both a terminal.
 fn interactive() -> bool {
-    std::env::var_os(ASSUME_TERMINAL).is_some_and(|value| value == "1")
-        || (io::stdin().is_terminal() && io::stderr().is_terminal())
+    io::stdin().is_terminal() && io::stderr().is_terminal()
 }
 
 type Room = Workroom<FsRegistry, FsDirectories>;
@@ -209,7 +228,7 @@ fn open() -> Result<(Place, Room), CliError> {
     Ok((place, room))
 }
 
-fn run(command: Command) -> Result<Answer, CliError> {
+fn run(command: Command, prompt: bool) -> Result<Answer, CliError> {
     match command {
         Command::Schema => {
             let document = schema::document();
@@ -220,9 +239,12 @@ fn run(command: Command) -> Result<Answer, CliError> {
         }
         Command::Init { name, dir, nested } => {
             let (place, room) = open()?;
-            init(&room, &place, name, dir, nested)
+            init(&room, &place, name, dir, nested, prompt)
         }
-        Command::List => Ok(output::listed(&open()?.1.list()?)),
+        Command::List => {
+            let (entries, issues) = open()?.1.inspect()?;
+            Ok(output::listed(&entries, &issues))
+        }
         Command::Show { name } => {
             let (place, room) = open()?;
             let name = match name {
@@ -244,7 +266,7 @@ fn run(command: Command) -> Result<Answer, CliError> {
             let room = open()?.1;
             let found = room.show(&name)?;
             if !yes {
-                if !interactive() {
+                if !prompt {
                     return Err(CliError::NoTerminal("--yes"));
                 }
                 let typed = workroom_prompt::confirm_deletion(
@@ -273,8 +295,9 @@ fn init(
     name: Option<String>,
     dir: Option<PathBuf>,
     nested: bool,
+    prompt: bool,
 ) -> Result<Answer, CliError> {
-    let (dir, name) = if interactive() {
+    let (dir, name) = if prompt {
         let choice = workroom_prompt::ask_new_workspace(
             room,
             &place.working_dir,

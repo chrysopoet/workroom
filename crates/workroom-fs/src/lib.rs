@@ -101,12 +101,27 @@ impl Registry for FsRegistry {
     }
 
     fn list(&self) -> Result<Vec<Workspace>, Error> {
+        let inventory = self.inspect()?;
+        for issue in inventory.issues {
+            // A reserved name without a workroom folder has never claimed a directory.
+            let folder = self.locate_folder(&issue.name).join(RECORD_FOLDER);
+            if !matches!(fs::symlink_metadata(folder), Err(e) if e.kind() == io::ErrorKind::NotFound)
+            {
+                return Err(issue.error);
+            }
+        }
+        Ok(inventory.entries)
+    }
+
+    fn inspect(&self) -> Result<workroom::Inventory, Error> {
         let listing = match fs::read_dir(&self.root) {
             Ok(listing) => listing,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(workroom::Inventory::default())
+            }
             Err(error) => return Err(Error::unusable(&self.root, &error)),
         };
-        let mut found = Vec::new();
+        let mut found = workroom::Inventory::default();
         for item in listing {
             let item = item.map_err(|e| Error::unusable(&self.root, &e))?;
             // A folder whose name is not a workspace name, such as a hidden one being built or
@@ -115,20 +130,26 @@ impl Registry for FsRegistry {
                 continue;
             };
             let record = self.record(&name);
-            match fs::read_to_string(&record) {
-                Ok(dir) => found.push(Workspace {
+            let result = fs::read_to_string(&record).and_then(|value| {
+                let dir = PathBuf::from(value);
+                if !dir.is_absolute() || dir.as_os_str().as_encoded_bytes().contains(&0) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "expected an absolute directory path",
+                    ));
+                }
+                Ok(dir)
+            });
+            match result {
+                Ok(dir) => found.entries.push(Workspace { name, dir }),
+                Err(error) => found.issues.push(workroom::RecordIssue {
                     name,
-                    dir: PathBuf::from(dir),
+                    error: Error::unusable(&record, &error),
                 }),
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                    ) => {}
-                Err(error) => return Err(Error::unusable(&record, &error)),
             }
         }
-        found.sort_by(|a, b| a.name.cmp(&b.name));
+        found.entries.sort_by(|a, b| a.name.cmp(&b.name));
+        found.issues.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(found)
     }
 
@@ -343,6 +364,19 @@ impl Directories for FsDirectories {
                 Err(Error::NoSuchDirectory(path.to_path_buf()))
             }
             Err(e) => Err(Error::unusable(path, &e)),
+        }
+    }
+
+    fn state(&self, dir: &Path) -> workroom::DirectoryState {
+        use workroom::DirectoryState;
+        match fs::metadata(dir) {
+            Ok(info) if info.is_dir() => DirectoryState::Present,
+            Ok(_) => DirectoryState::Missing,
+            Err(e) => match e.kind() {
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => DirectoryState::Missing,
+                io::ErrorKind::PermissionDenied => DirectoryState::Inaccessible,
+                _ => DirectoryState::Unknown,
+            },
         }
     }
 

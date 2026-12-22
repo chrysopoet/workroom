@@ -56,17 +56,26 @@ impl From<workroom::Error> for AskError {
 
 fn read_answer(input: &mut impl BufRead) -> io::Result<String> {
     let mut answer = String::new();
-    input.read_line(&mut answer)?;
-    Ok(answer.trim().to_string())
+    if input.read_line(&mut answer)? == 0 || !answer.ends_with('\n') {
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "input ended before confirmation",
+        ));
+    }
+    answer.pop();
+    if answer.ends_with('\r') {
+        answer.pop();
+    }
+    Ok(answer)
 }
 
 /// Asks for what a new workspace started from `start` gets, with workroom's proposal as each
 /// default, and asks only what was not given:
 ///
 /// - **The main directory,** when `dir` is `None` and the proposed main directory is not `start`.
-///   An empty answer, or the end of the input, keeps the proposal; `.` is `start`; a relative path
+///   Enter keeps the proposal; `.` is `start`; a relative path
 ///   is taken from `start`. Otherwise the main directory is shown, not asked.
-/// - **The name,** when `name` is `None`. An empty answer, or the end of the input, keeps the
+/// - **The name,** when `name` is `None`. Enter keeps the
 ///   suggestion for the chosen directory, which no workspace has.
 pub fn ask_new_workspace<R: Registry, D: Directories>(
     room: &Workroom<R, D>,
@@ -110,7 +119,7 @@ pub fn ask_new_workspace<R: Registry, D: Directories>(
             if answer.is_empty() {
                 suggestion.to_string()
             } else {
-                answer
+                answer.trim().to_string()
             }
         }
     };
@@ -131,5 +140,9 @@ pub fn confirm_deletion(
         folder.display()
     )?;
     out.flush()?;
-    Ok(read_answer(input)? == name)
+    match read_answer(input) {
+        Ok(answer) => Ok(answer == name),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(error) => Err(error),
+    }
 }

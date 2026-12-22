@@ -24,6 +24,8 @@ pub struct Details {
     pub folder: PathBuf,
     /// Whether its main directory still exists.
     pub dir_exists: bool,
+    /// The result of checking the main directory.
+    pub state: crate::DirectoryState,
 }
 
 /// What [`Workroom::rename`] did.
@@ -187,7 +189,13 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
         let dir = self.directories.resolve(dir)?;
         self.refuse_if_never_main(&dir)?;
         let _change = self.registry.begin_change()?;
-        let existing = self.registry.list()?;
+        let existing = match self.registry.list() {
+            Ok(existing) => existing,
+            Err(_) if self.registry.is_claimed(&name)? => {
+                return Err(Error::NameTaken(name.to_string()))
+            }
+            Err(error) => return Err(error),
+        };
         check_directory(&existing, &dir, nested, None)?;
         if self.is_used(&existing, &name, None)? {
             return Err(Error::NameTaken(name.to_string()));
@@ -212,17 +220,29 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
 
     /// Every workspace, sorted by name.
     pub fn list(&self) -> Result<Vec<Details>, Error> {
-        Ok(self
-            .registry
-            .list()?
-            .into_iter()
-            .map(|w| self.details(w))
-            .collect())
+        Ok(self.inspect()?.0)
+    }
+
+    /// Return healthy registrations and isolated failures. Never use partial results for mutation.
+    pub fn inspect(&self) -> Result<(Vec<Details>, Vec<crate::RecordIssue>), Error> {
+        let inventory = self.registry.inspect()?;
+        Ok((
+            inventory
+                .entries
+                .into_iter()
+                .map(|w| self.details(w))
+                .collect(),
+            inventory.issues,
+        ))
     }
 
     /// The workspace with this name, matched whatever its letter case.
     pub fn show(&self, name: &str) -> Result<Details, Error> {
-        Ok(self.details(named(self.registry.list()?, name)?))
+        let inventory = self.registry.inspect()?;
+        if let Some(issue) = inventory.issues.into_iter().find(|i| i.name.matches(name)) {
+            return Err(issue.error);
+        }
+        Ok(self.details(named(inventory.entries, name)?))
     }
 
     /// Points a workspace at another main directory. Its data and its name stay. The rules of
@@ -307,9 +327,11 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     }
 
     fn details(&self, workspace: Workspace) -> Details {
+        let state = self.directories.state(&workspace.dir);
         Details {
             folder: self.registry.locate_folder(&workspace.name),
-            dir_exists: self.directories.exists(&workspace.dir),
+            dir_exists: state == crate::DirectoryState::Present,
+            state,
             workspace,
         }
     }

@@ -9,6 +9,7 @@
             "code": {
               "description": "Stable. Scripts match this, never the message.",
               "enum": [
+                "output",
                 "usage",
                 "prompt",
                 "no_terminal",
@@ -27,6 +28,51 @@
                 "unusable"
               ]
             },
+            "details": {
+              "additionalProperties": false,
+              "properties": {
+                "committed": {
+                  "type": "boolean"
+                },
+                "directory": {
+                  "type": "string"
+                },
+                "flag": {
+                  "type": "string"
+                },
+                "holder": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "suggestion": {
+                  "type": "string"
+                },
+                "usage": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
             "message": {
               "description": "For people; its wording may change.",
               "type": "string"
@@ -34,7 +80,8 @@
           },
           "required": [
             "code",
-            "message"
+            "message",
+            "details"
           ],
           "type": "object"
         }
@@ -52,7 +99,7 @@
           "type": "string"
         },
         "exists": {
-          "description": "Whether the main directory still exists.",
+          "description": "True only when the directory was confirmed present.",
           "type": "boolean"
         },
         "folder": {
@@ -62,20 +109,338 @@
         "name": {
           "description": "The workspace name.",
           "type": "string"
+        },
+        "state": {
+          "enum": [
+            "present",
+            "missing",
+            "inaccessible",
+            "unknown"
+          ]
         }
       },
       "required": [
         "name",
         "dir",
         "exists",
+        "state",
         "folder"
       ],
       "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Every --json output of workroom. Each output schema lives under outputs; its definitions are in $defs. No command reads input.",
+  "commands": {
+    "delete": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The workspace to delete",
+          "id": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": false,
+          "flag": "--yes",
+          "global": false,
+          "help": "Do not ask for the name to be typed. Needed when there is no terminal to ask on",
+          "id": "yes",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Delete a workspace and every product's data in it. The main directory and its files are not touched. Refused while a product holds it",
+      "output": "delete",
+      "prompt": "Type the exact name unless --yes is supplied.",
+      "required_unattended": "--yes",
+      "writes": true
+    },
+    "init": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--name",
+          "global": false,
+          "help": "The workspace name. Without it, the suggestion is shown and you can type another name. Needed when there is no terminal to ask on",
+          "id": "name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": "nearest .git ancestor or current directory",
+          "flag": "--dir",
+          "global": false,
+          "help": "The main directory. Without it, on a terminal, the proposed one is asked about when it is not this directory; with no terminal, the proposed one is used",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--nested",
+          "global": false,
+          "help": "Allow a directory that is inside another workspace",
+          "id": "nested",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Create the workspace for this directory, with a unique name. The proposed main directory is the nearest directory upwards with a .git, or this directory when there is none; the suggested name is the main directory's, made unique. On a terminal, each one not given is asked, with the proposal as its default",
+      "output": "init",
+      "prompt": "Confirm proposed directory when different, then supply a name. Enter accepts defaults. EOF cancels.",
+      "required_unattended": "--name",
+      "writes": true
+    },
+    "list": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "List every workspace, with its main directory. A directory that no longer exists is marked",
+      "output": "list",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
+    "move": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The workspace to move",
+          "id": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": "nearest .git ancestor or current directory",
+          "flag": "--dir",
+          "global": false,
+          "help": "The new main directory. By default, the one `init` would find from here",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--nested",
+          "global": false,
+          "help": "Allow a directory that is inside another workspace",
+          "id": "nested",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Point a workspace at another main directory, keeping its name and every product's data",
+      "output": "move",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": true
+    },
+    "rename": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The workspace's current name",
+          "id": "old",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The new name",
+          "id": "new",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Rename a workspace, with every product's data. Refused while a product holds it",
+      "output": "rename",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": true
+    },
+    "schema": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Print the JSON Schema of every --json output, with every error code. Always JSON, so a script or a model can read the interface from the program itself",
+      "output": "document",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
+    "show": {
+      "arguments": [
+        {
+          "default": "nearest owning workspace",
+          "flag": null,
+          "global": false,
+          "help": "The workspace to show, instead of this directory's",
+          "id": "name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Show one workspace: by default, the one this directory belongs to",
+      "output": "show",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    }
+  },
+  "description": "Every --json output of workroom. Each output schema lives under outputs; its definitions are in $defs. Terminal answers are plain text. No structured stdin is accepted.",
+  "errors": {
+    "schema": "error",
+    "stream": "stderr"
+  },
+  "exits": {
+    "0": "success",
+    "1": "I/O or environment failure",
+    "141": "closed stdout",
+    "2": "usage or refusal"
+  },
   "input": {},
+  "interaction": "Prompts require terminal stdin and stderr and are disabled by --non-interactive. JSON controls output only.",
+  "interface_version": 2,
   "outputs": {
     "delete": {
       "$ref": "#/$defs/workspace"
@@ -89,6 +454,29 @@
     "list": {
       "additionalProperties": false,
       "properties": {
+        "issues": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "path",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "workspaces": {
           "items": {
             "$ref": "#/$defs/workspace"
@@ -124,5 +512,6 @@
       "$ref": "#/$defs/workspace"
     }
   },
+  "product_version": "0.1.0",
   "title": "workroom JSON interface"
 }

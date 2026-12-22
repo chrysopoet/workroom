@@ -13,7 +13,7 @@ mod room;
 
 pub use error::Error;
 pub use name::{Name, Product, MAX_NAME_LEN, RECORD_FOLDER};
-pub use port::{Directories, Registry};
+pub use port::{Directories, DirectoryState, Inventory, RecordIssue, Registry};
 pub use room::{Details, Located, Opened, Proposal, Renamed, Workroom};
 
 use std::path::PathBuf;

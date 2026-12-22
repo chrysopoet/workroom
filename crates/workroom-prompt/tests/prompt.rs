@@ -118,10 +118,14 @@ fn what_was_given_is_not_asked() {
 }
 
 #[test]
-fn the_end_of_the_input_keeps_every_default() {
+fn the_end_of_the_input_cancels_creation() {
     let room = room();
-    let (got, _) = ask(&room, "/w/mono/services/api", None, None, "");
-    assert_eq!(got.unwrap(), choice("/w/mono", "mono"));
+    for input in ["", "\n", "\npartial"] {
+        let (got, _) = ask(&room, "/w/mono/services/api", None, None, input);
+        assert!(
+            matches!(got, Err(AskError::Io(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof)
+        );
+    }
 }
 
 #[test]
@@ -136,6 +140,10 @@ fn deleting_needs_the_exact_name() {
     for (answer, expected) in [
         ("anvil\n", true),
         ("Anvil\n", false),
+        ("anvil\r\n", true),
+        (" anvil\n", false),
+        ("anvil \n", false),
+        ("anvil", false),
         ("\n", false),
         ("yes\n", false),
         ("anvil2\n", false),

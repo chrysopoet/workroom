@@ -52,6 +52,20 @@ main directory: /path/to/your/project
 folder: ~/.chrysopoet/workspaces/anvil
 ```
 
+### Automation
+
+Read `workroom schema` for the installed version, arguments, effects, prompts, exits and closed JSON outputs. Interface version 2 adds workspace state and list issues. Pin the interface version when validating responses. Treat new fields in closed objects as breaking changes.
+
+On failure read `error.code` and `error.details` from stderr. For a closed output after a change, exit 141 and `committed: true` mean the change took effect. Inspect the registry before retrying.
+
+Use `--non-interactive --json` together for automation. Supply `init --name NAME` and only use `delete NAME --yes` after reviewing the data folder. JSON alone allows questions on terminals. Enter accepts a proposed default, EOF cancels, and deletion needs the exact name including case, with no surrounding spaces.
+
+### Inspect a damaged registry
+
+Use `workroom list --json` to see readable registrations and any `issues` with their names, paths and messages. `workroom show NAME` still works for an independent healthy entry. Restore damaged records from a trusted copy before changing registrations or resolving ownership. Preserve product folders during recovery.
+
+Workspace JSON now includes `state` (present, missing, inaccessible or unknown). Update validators that reject new fields. Only `present` sets `exists` to true. A directory can be inaccessible even when it still exists. Workroom resolves links and requires UTF-8 main directories so a move or registration can round-trip the path.
+
 ## Explore further
 
 - **Commands and formats:** `workroom --help` lists the commands, and `workroom schema` prints every `--json` output and every error code.
