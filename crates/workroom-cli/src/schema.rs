@@ -19,7 +19,7 @@ fn commands() -> Json {
                 let id = arg.get_id().as_str();
                 let kind = if !arg.get_action().takes_values() {
                     "boolean"
-                } else if id == "dir" {
+                } else if matches!(id, "dir" | "expect") {
                     "path"
                 } else {
                     "string"
@@ -44,6 +44,7 @@ fn commands() -> Json {
             "arguments":args, "effect":command.get_about().map(ToString::to_string),
             "writes":matches!(name, "init"|"move"|"rename"|"delete"|"ensure"),
             "prompt":prompt, "required_unattended":unattended,
+            "dry_run_output":if matches!(name,"move"|"delete"|"rename"){Some("preview")}else{None},
             "dry_run":command.get_arguments().any(|a| a.get_long()==Some("dry-run")),
             "output":if name=="schema" { "document" } else { name }
         });
@@ -59,6 +60,14 @@ pub fn document() -> Json {
         "usage":{"type":"string"},"rule":{"type":"string"},"reason":{"type":"string"},
         "suggestion":{"type":"string"},"operation":{"type":"string"},
         "max_length":{"type":"integer"},"committed":{"type":"boolean"}
+    }});
+    let string = json!({"type":"string"});
+    let optional = json!({"type":["string","null"]});
+    let preview = json!({"type":"object","additionalProperties":false,"required":["name","root","folder","new_name","new_root","new_folder","operation","record","products","effect"],"properties":{
+        "name":string,"root":string,"folder":string,"new_name":optional,"new_root":optional,"new_folder":optional,"operation":{"enum":["move","rename","delete"]},"record":string,"products":{"type":"array","items":string},"effect":string
+    }});
+    let doctor = json!({"type":"object","additionalProperties":false,"required":["count","registrations","findings"],"properties":{
+        "count":{"type":"integer"},"registrations":{"type":"integer"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["code","path","action"],"properties":{"code":string,"path":string,"action":string}}}
     }});
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -93,6 +102,7 @@ pub fn document() -> Json {
                     } } } },
         },
         "outputs": {
+            "preview":preview,"doctor":doctor,
             "init": { "$ref": "#/$defs/workspace" },
             "list": { "type": "object", "required": ["workspaces"], "additionalProperties": false,
                 "properties": {

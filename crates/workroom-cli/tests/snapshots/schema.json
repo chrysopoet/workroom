@@ -25,6 +25,7 @@
                 "refused_directory",
                 "not_confirmed",
                 "in_use",
+                "cleanup_pending",
                 "unusable"
               ]
             },
@@ -187,6 +188,24 @@
     "delete": {
       "arguments": [
         {
+          "default": false,
+          "flag": "--dry-run",
+          "global": false,
+          "help": "Validate and describe the change without applying it",
+          "id": "dry_run",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": null,
+          "flag": "--expect",
+          "global": false,
+          "help": "Require the saved JSON dry run to match before committing",
+          "id": "expect",
+          "required": false,
+          "type": "path"
+        },
+        {
           "default": null,
           "flag": null,
           "global": false,
@@ -223,12 +242,42 @@
           "type": "boolean"
         }
       ],
-      "dry_run": false,
+      "dry_run": true,
+      "dry_run_output": "preview",
       "effect": "Delete a workspace and every product's data in it. The main directory and its files are not touched. Refused while a product holds it",
       "output": "delete",
       "prompt": "Type the exact name unless --yes is supplied.",
       "required_unattended": "--yes",
       "writes": true
+    },
+    "doctor": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Inspect registry health without changing any files",
+      "output": "doctor",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
     },
     "ensure": {
       "arguments": [
@@ -270,6 +319,7 @@
         }
       ],
       "dry_run": false,
+      "dry_run_output": null,
       "effect": "Reuse an owner or register the project once, without prompting",
       "output": "ensure",
       "prompt": null,
@@ -325,6 +375,7 @@
         }
       ],
       "dry_run": false,
+      "dry_run_output": null,
       "effect": "Create the workspace for this directory, with a unique name. The proposed main directory is the nearest directory upwards with a .git, or this directory when there is none; the suggested name is the main directory's, made unique. On a terminal, each one not given is asked, with the proposal as its default",
       "output": "init",
       "prompt": "Confirm proposed directory when different, then supply a name. Enter accepts defaults. EOF cancels.",
@@ -398,6 +449,7 @@
         }
       ],
       "dry_run": false,
+      "dry_run_output": null,
       "effect": "List every workspace, with its main directory. A directory that no longer exists is marked",
       "output": "list",
       "prompt": null,
@@ -406,6 +458,24 @@
     },
     "move": {
       "arguments": [
+        {
+          "default": false,
+          "flag": "--dry-run",
+          "global": false,
+          "help": "Validate and describe the change without applying it",
+          "id": "dry_run",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": null,
+          "flag": "--expect",
+          "global": false,
+          "help": "Require the saved JSON dry run to match before committing",
+          "id": "expect",
+          "required": false,
+          "type": "path"
+        },
         {
           "default": null,
           "flag": null,
@@ -452,7 +522,8 @@
           "type": "boolean"
         }
       ],
-      "dry_run": false,
+      "dry_run": true,
+      "dry_run_output": "preview",
       "effect": "Point a workspace at another main directory, keeping its name and every product's data",
       "output": "move",
       "prompt": null,
@@ -490,6 +561,7 @@
         }
       ],
       "dry_run": false,
+      "dry_run_output": null,
       "effect": "Show ownership or a first-use command without creating anything",
       "output": "propose",
       "prompt": null,
@@ -498,6 +570,24 @@
     },
     "rename": {
       "arguments": [
+        {
+          "default": false,
+          "flag": "--dry-run",
+          "global": false,
+          "help": "Validate and describe the change without applying it",
+          "id": "dry_run",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": null,
+          "flag": "--expect",
+          "global": false,
+          "help": "Require the saved JSON dry run to match before committing",
+          "id": "expect",
+          "required": false,
+          "type": "path"
+        },
         {
           "default": null,
           "flag": null,
@@ -535,7 +625,8 @@
           "type": "boolean"
         }
       ],
-      "dry_run": false,
+      "dry_run": true,
+      "dry_run_output": "preview",
       "effect": "Rename a workspace, with every product's data. Refused while a product holds it",
       "output": "rename",
       "prompt": null,
@@ -564,6 +655,7 @@
         }
       ],
       "dry_run": false,
+      "dry_run_output": null,
       "effect": "Print the JSON Schema of every --json output, with every error code. Always JSON, so a script or a model can read the interface from the program itself",
       "output": "document",
       "prompt": null,
@@ -619,6 +711,7 @@
         }
       ],
       "dry_run": false,
+      "dry_run_output": null,
       "effect": "Show one workspace: by default, the one this directory belongs to",
       "output": "show",
       "prompt": null,
@@ -643,6 +736,46 @@
   "outputs": {
     "delete": {
       "$ref": "#/$defs/workspace"
+    },
+    "doctor": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "findings": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "path",
+              "action"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "registrations": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count",
+        "registrations",
+        "findings"
+      ],
+      "type": "object"
     },
     "ensure": {
       "additionalProperties": false,
@@ -709,6 +842,70 @@
     },
     "move": {
       "$ref": "#/$defs/workspace"
+    },
+    "preview": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "new_folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new_root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation": {
+          "enum": [
+            "move",
+            "rename",
+            "delete"
+          ]
+        },
+        "products": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "record": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "root",
+        "folder",
+        "new_name",
+        "new_root",
+        "new_folder",
+        "operation",
+        "record",
+        "products",
+        "effect"
+      ],
+      "type": "object"
     },
     "propose": {
       "additionalProperties": false,

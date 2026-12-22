@@ -233,7 +233,7 @@ impl Registry for FsRegistry {
             .root
             .join(format!(".deleting-{name}-{}", unique_suffix()));
         fs::rename(&folder, &doomed).map_err(|e| Error::unusable(&folder, &e))?;
-        fs::remove_dir_all(&doomed).map_err(|e| Error::unusable(&doomed, &e))
+        cleanup(&doomed, |path| fs::remove_dir_all(path))
     }
 
     fn find_holder(&self, name: &Name) -> Result<Option<String>, Error> {
@@ -305,15 +305,33 @@ impl Registry for FsRegistry {
     }
 }
 
-/// Creates a directory that only its owner can use, on systems that have such a mode. With
-/// `recursive`, every missing directory above it is made the same way.
-/// A suffix no other call uses at the same time, in this process or another: the process id and a
-/// count of the calls in this process. A folder named by the process id alone was shared by two
-/// threads creating at once, and one removed the other's.
+#[test]
+fn failed_cleanup_reports_the_committed_path() {
+    let path = Path::new(".deleting-app-1-2");
+    let result = cleanup(path, |_| {
+        Err(io::Error::from(io::ErrorKind::PermissionDenied))
+    });
+    assert!(matches!(result,Err(Error::Unusable{committed:true,path:p,..}) if p==path));
+}
+
+fn cleanup(path: &Path, remove: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), Error> {
+    remove(path).map_err(|e| Error::Unusable {
+        path: path.to_owned(),
+        kind: e.kind(),
+        detail: e.to_string(),
+        committed: true,
+    })
+}
+
+/// Distinguish concurrent requests and later reuse of the process id.
 fn unique_suffix() -> String {
     static CALLS: AtomicU64 = AtomicU64::new(0);
     format!(
-        "{}-{}",
+        "{}-{}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
         std::process::id(),
         CALLS.fetch_add(1, Ordering::Relaxed)
     )

@@ -56,6 +56,8 @@ pub enum Error {
     Unusable {
         /// The path that could not be used.
         path: PathBuf,
+        /// Deletion committed and only cleanup remains.
+        committed: bool,
         /// What kind of failure it was.
         kind: io::ErrorKind,
         /// The system's words, for people.
@@ -68,6 +70,7 @@ impl Error {
     pub fn unusable(path: impl Into<PathBuf>, error: &io::Error) -> Error {
         Error::Unusable {
             path: path.into(),
+            committed: false,
             kind: error.kind(),
             detail: error.to_string(),
         }
@@ -110,6 +113,7 @@ impl fmt::Display for Error {
             Self::InUse { workspace, product } => {
                 write!(f, "workspace '{workspace}' is in use by {product}")
             }
+            Self::Unusable{path,detail,committed:true,..}=>write!(f,"workspace removed, cleanup pending at {} ({detail}). Run workroom doctor before recovery",path.display()),
             Self::Unusable { path, detail, .. } => {
                 write!(f, "cannot use {}: {detail}", path.display())
             }

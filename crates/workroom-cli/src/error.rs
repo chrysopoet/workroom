@@ -47,7 +47,8 @@ error_codes! {
     CliError::Workroom(Error::RefusedDirectory(_)) => "refused_directory", CliError::Workroom(Error::RefusedDirectory("/".into()));
     CliError::Workroom(Error::NotConfirmed(_)) => "not_confirmed", CliError::Workroom(Error::NotConfirmed(name()));
     CliError::Workroom(Error::InUse { .. }) => "in_use", CliError::Workroom(Error::InUse { workspace: name(), product: "x".into() });
-    CliError::Workroom(Error::Unusable { .. }) => "unusable", CliError::Workroom(Error::unusable("x", &io::Error::other("x")));
+    CliError::Workroom(Error::Unusable { committed:true,.. }) => "cleanup_pending", CliError::Workroom(Error::Unusable{committed:true,path:"x".into(),kind:io::ErrorKind::Other,detail:"x".into()});
+    CliError::Workroom(Error::Unusable { committed:false,.. }) => "unusable", CliError::Workroom(Error::unusable("x", &io::Error::other("x")));
 }
 
 impl CliError {
@@ -82,8 +83,13 @@ impl CliError {
                 Error::NotConfirmed(name) => {
                     json!({"name":name.as_str(),"rule":"exact_confirmation"})
                 }
-                Error::Unusable { path, kind, .. } => {
-                    json!({"path":path.display().to_string(),"reason":format!("{kind:?}")})
+                Error::Unusable {
+                    path,
+                    kind,
+                    committed,
+                    ..
+                } => {
+                    json!({"path":path.display().to_string(),"reason":format!("{kind:?}"),"committed":committed})
                 }
                 Error::NoHome | Error::NoWorkspace => json!({}),
             },

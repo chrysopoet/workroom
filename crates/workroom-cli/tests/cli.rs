@@ -82,7 +82,17 @@ mode[3] &= ~termios.ECHO
 mode[1] &= ~termios.ONLCR
 termios.tcsetattr(slave, termios.TCSANOW, mode)
 p = subprocess.Popen(sys.argv[2:], stdin=slave, stderr=slave)
-os.write(master, sys.argv[1].encode() or b'\x04')
+if sys.argv[1] == "replace-then-confirm":
+    import select
+    data = b''
+    while b'Products:' not in data:
+        assert select.select([master], [], [], 5)[0]
+        data += os.read(master, 4096)
+    subprocess.check_call([sys.argv[2], 'delete', 'app', '--yes'])
+    subprocess.check_call([sys.argv[2], 'init', '--name', 'app'])
+    os.write(master, b'app\n')
+else:
+    os.write(master, sys.argv[1].encode() or b'\x04')
 try:
     code = p.wait(timeout=10)
 finally:
@@ -642,7 +652,114 @@ fn delete_needs_confirmation_and_never_touches_the_project() {
     );
 }
 
+#[test]
+fn review_binds_all_changes_and_preserves_a_replacement() {
+    let m = Machine::new("review");
+    let file = m.base.join("saved.json");
+    let path = file.to_str().unwrap();
+    let dir = m.dir("other");
+    let target = dir.to_str().unwrap();
+    assert!(m.run(&["init", "--name", "app"]).status.success());
+    let folder = m.registry().root().join("app");
+    fs::create_dir(folder.join("bench")).unwrap();
+    for args in [
+        vec!["move", "app", "--dir", target],
+        vec!["rename", "app", "new"],
+        vec!["delete", "new", "--yes"],
+    ] {
+        let mut dry = args.clone();
+        dry.extend(["--dry-run", "--json"]);
+        let preview = json_ok(&m.run(&dry), "preview");
+        assert_eq!(preview["products"][0], "bench");
+        fs::write(&file, preview.to_string()).unwrap();
+        let mut apply = args.clone();
+        apply.extend(["--expect", path, "--json"]);
+        if args[0] == "delete" {
+            assert!(m.run(&["delete", "new", "--yes"]).status.success());
+            assert!(m
+                .run(&["init", "--name", "new", "--dir", target])
+                .status
+                .success());
+            fs::create_dir(m.registry().root().join("new/bench")).unwrap();
+            assert_eq!(json_error(&m.run(&apply), 2), "usage");
+            assert!(m.run(&["show", "new"]).status.success());
+        } else {
+            json_ok(&m.run(&apply), args[0]);
+        }
+    }
+}
+
+#[test]
+fn inspection_preserves_staging_and_identifies_an_active_writer() {
+    let m = Machine::new("diagnose");
+    let registry = m.registry();
+    let root = registry.root();
+    let doctor = || json_ok(&m.run(&["doctor", "--json"]), "doctor");
+    assert_eq!(doctor()["findings"][0]["code"], "absent");
+    assert!(!root.exists());
+    assert!(m.run(&["init", "--name", "app"]).status.success());
+    let pending = root.join(".deleting-app-1-0");
+    let guard = registry.begin_change().unwrap();
+    fs::create_dir(&pending).unwrap();
+    assert_eq!(doctor()["findings"][0]["code"], "busy");
+    drop(guard);
+    for name in [
+        "reserve",
+        "bad/workroom",
+        "duplicate/workroom",
+        ".pending-app-2-1",
+    ] {
+        fs::create_dir_all(root.join(name)).unwrap();
+    }
+    fs::write(root.join("bad/workroom/workspace"), "relative").unwrap();
+    fs::copy(
+        root.join("app/workroom/workspace"),
+        root.join("duplicate/workroom/workspace"),
+    )
+    .unwrap();
+    fs::write(root.join("app/workroom/workspace.pending-1"), "partial").unwrap();
+    fs::create_dir_all(root.join("APP")).unwrap();
+    fs::rename(&m.project, m.base.join("relocated")).unwrap();
+    let output = m.run_in(&m.home, &["doctor", "--json"]);
+    let report = json_ok(&output, "doctor");
+    let has = |code: &str| {
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["code"] == code)
+    };
+    for code in [
+        "unavailable_root",
+        "record",
+        "occupied",
+        "duplicate",
+        "cleanup_pending",
+        "pending",
+    ] {
+        assert!(has(code), "{report}");
+    }
+    if !root.join("APP/workroom").exists() {
+        assert!(has("case_conflict"));
+    }
+    assert!(pending.is_dir());
+    assert_eq!(
+        fs::read_to_string(root.join("app/workroom/workspace.pending-1")).unwrap(),
+        "partial"
+    );
+}
+
 #[cfg(unix)]
+#[test]
+fn replacement_while_prompting_is_never_deleted() {
+    let m = Machine::new("replacement");
+    assert!(m.run(&["init", "--name", "app"]).status.success());
+    let result = m.answer(&["delete", "app"], "replace-then-confirm");
+    assert_eq!(result.status.code(), Some(2), "{}", stderr(&result));
+    assert!(stderr(&result).contains("workspace changed"));
+    assert!(m.run(&["show", "app"]).status.success());
+}
+
 #[test]
 fn external_and_rust_holders_observe_each_other() {
     use std::io::{BufRead, BufReader};
@@ -655,11 +772,27 @@ fn external_and_rust_holders_observe_each_other() {
             &Product::parse("bench").unwrap(),
         )
         .unwrap();
-    let mut python = Command::new("python3")
+    let mut python = Command::new(if cfg!(windows){"python"}else{"python3"})
         .arg("-c")
         .arg(
             r#"
-import fcntl, sys
+import sys, os
+if os.name == 'nt':
+    import ctypes as c, msvcrt
+    from ctypes import wintypes as w
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    with open('.registry.lock', 'r+b') as gate, open('anvil/bench/in-use', 'r+b') as product:
+        def lock(file, flags):
+            offset = c.create_string_buffer(32)
+            return kernel.LockFileEx(w.HANDLE(msvcrt.get_osfhandle(file.fileno())), flags, 0, -1, -1, offset)
+        assert lock(gate, 2)
+        assert not lock(product, 3) and c.get_last_error() == 33
+        assert lock(product, 0)
+        gate.close()
+        print('held', flush=True)
+        sys.stdin.readline()
+    sys.exit(0)
+import fcntl
 with open('.registry.lock', 'r+b') as gate, open('anvil/bench/in-use', 'r+b') as product:
     fcntl.flock(gate, fcntl.LOCK_EX)
     try:

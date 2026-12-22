@@ -34,7 +34,7 @@ cargo install --path crates/workroom-cli    # puts `workroom` on your PATH
 
 ### Use
 
-Run these at the root of a project, which is a folder with a `.git` in it.
+Start at the top of an ordinary project or a Git checkout. Run `workroom propose --dir .` first to check for an existing workspace.
 
 ```sh
 workroom init --name anvil      # the workspace of this project
@@ -57,6 +57,12 @@ folder: ~/.chrysopoet/workspaces/anvil
 Use `workroom propose --dir .` for a read-only suggestion. It reports an existing owner first. Otherwise it chooses the nearest Git root below home, falling back to the given folder. The JSON command is an argument array. Use `ensure --dir .` for repeatable setup. It reuses the nearest owner, even for a nested project. `ensure --exact --dir .` requests that exact directory and refuses an existing ancestor. Use `init --nested --name NAME --dir .` to explicitly create a child. `show --dir . --explain` follows links and shows the winning registration.
 
 List order is by name, or by directory with `--tree`. A star marks the current workspace. Combine `--missing` and `--in-use` to intersect filters. Only `--in-use` and `--long` check holders. `--names` prints one healthy name per line and excludes tree and long views. JSON always includes full rows, the filtered count and any inspection issues.
+
+### Move, rename or retire
+
+After relocating files, run `workroom move anvil --dir . --dry-run` at the new root. Only the registration changes. Review `workroom rename anvil forge --dry-run` to see where product data would move. Before deletion use `workroom delete anvil --dry-run` and back up the listed data. Project files stay in place. Run `workroom doctor` after an interruption.
+
+See the [CLI guide](docs/cli.md), [automation examples](docs/automation.md), [product integration](docs/integration.md), [storage layout](docs/storage.md) and [troubleshooting guide](docs/recovery.md).
 
 ### Automation
 

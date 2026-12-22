@@ -4,6 +4,25 @@ use std::path::{Path, PathBuf};
 
 use crate::{Directories, Error, Name, Product, Registry, Workspace};
 
+/// An edit to one registration.
+#[derive(Clone, Copy)]
+pub enum Change<'a> {
+    /// New main directory and permission to nest.
+    Move(&'a Path, bool),
+    /// New workspace name.
+    Rename(&'a str),
+    /// Remove registration and data.
+    Delete,
+}
+
+/// Full effects of a validated edit.
+pub struct Review {
+    /// Current registration.
+    pub before: Details,
+    /// Proposed registration, absent for deletion.
+    pub after: Option<Details>,
+}
+
 /// Keep this value alive while using the selected product data.
 #[derive(Debug)]
 pub struct Opened<H> {
@@ -287,54 +306,90 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     /// Points a workspace at another main directory. Its data and its name stay. The rules of
     /// [`Workroom::create`] apply to the directory, except that the workspace's own is allowed.
     pub fn move_to(&self, name: &str, dir: &Path, nested: bool) -> Result<Details, Error> {
-        let dir = self.directories.resolve(dir)?;
-        let _change = self.registry.begin_change()?;
-        let existing = self.registry.list()?;
-        let found = named(existing.clone(), name)?;
-        if found.dir == dir {
-            return Ok(self.details(found));
-        }
-        self.refuse_if_never_main(&dir)?;
-        check_directory(&existing, &dir, nested, Some(&found.name))?;
-        let moved = Workspace {
-            name: found.name,
-            dir,
-        };
-        self.registry.set_dir(&moved)?;
-        Ok(self.details(moved))
+        self.apply(name, Change::Move(dir, nested), |_| Ok(()))
     }
 
-    /// Renames a workspace, with the data of every product. The new name follows the rules of
-    /// [`Workroom::create`]; a change of letter case only is allowed. A held workspace is
-    /// [`Error::InUse`].
+    /// Rename a workspace and its product data unless a product holds it.
     pub fn rename(&self, old: &str, new: &str) -> Result<Renamed, Error> {
-        let new = Name::parse(new)?;
-        let _change = self.registry.begin_change()?;
-        let existing = self.registry.list()?;
-        let found = named(existing.clone(), old)?;
-        if self.is_used(&existing, &new, Some(&found.name))? {
-            return Err(Error::NameTaken(new.to_string()));
-        }
-        self.refuse_if_held(&found.name)?;
-        self.registry.rename(&found.name, &new)?;
+        let mut original = Name::parse(old)?;
+        let details = self.apply(old, Change::Rename(new), |review| {
+            original = review.before.workspace.name.clone();
+            Ok(())
+        })?;
         Ok(Renamed {
-            old: found.name,
-            details: self.details(Workspace {
-                name: new,
-                dir: found.dir,
-            }),
+            old: original,
+            details,
         })
     }
 
-    /// Deletes a workspace and the data of every product in it. Its main directory is never touched.
-    /// A held workspace is [`Error::InUse`]. Returns what was deleted.
+    /// Delete the workspace data, preserving project files.
     pub fn delete(&self, name: &str) -> Result<Details, Error> {
+        self.apply(name, Change::Delete, |_| Ok(()))
+    }
+
+    /// Validate a proposed change without creating locks or changing the registry.
+    pub fn preview(&self, name: &str, change: Change<'_>) -> Result<Review, Error> {
+        let existing = self.registry.list()?;
+        let found = named(existing.clone(), name)?;
+        let after = match change {
+            Change::Move(dir, nested) => {
+                let dir = self.directories.resolve(dir)?;
+                if found.dir != dir {
+                    self.refuse_if_never_main(&dir)?;
+                    check_directory(&existing, &dir, nested, Some(&found.name))?;
+                }
+                Some(self.details(Workspace {
+                    name: found.name.clone(),
+                    dir,
+                }))
+            }
+            Change::Rename(new) => {
+                let new = Name::parse(new)?;
+                if self.is_used(&existing, &new, Some(&found.name))? {
+                    return Err(Error::NameTaken(new.to_string()));
+                }
+                self.refuse_if_held(&found.name)?;
+                Some(self.details(Workspace {
+                    name: new,
+                    dir: found.dir.clone(),
+                }))
+            }
+            Change::Delete => {
+                self.refuse_if_held(&found.name)?;
+                None
+            }
+        };
+        Ok(Review {
+            before: self.details(found),
+            after,
+        })
+    }
+
+    /// Validate again under the registry lock and publish only if the caller accepts.
+    /// The callback must not prompt or take another registry lock.
+    pub fn apply(
+        &self,
+        name: &str,
+        change: Change<'_>,
+        accept: impl FnOnce(&Review) -> Result<(), Error>,
+    ) -> Result<Details, Error> {
         let _change = self.registry.begin_change()?;
-        let found = named(self.registry.list()?, name)?;
-        self.refuse_if_held(&found.name)?;
-        let details = self.details(found);
-        self.registry.remove(&details.workspace.name)?;
-        Ok(details)
+        let review = self.preview(name, change)?;
+        accept(&review)?;
+        let old = &review.before.workspace;
+        if let Some(after) = review.after {
+            match change {
+                Change::Rename(_) => self.registry.rename(&old.name, &after.workspace.name)?,
+                Change::Move(..) if old.dir != after.workspace.dir => {
+                    self.registry.set_dir(&after.workspace)?
+                }
+                _ => {}
+            }
+            Ok(after)
+        } else {
+            self.registry.remove(&old.name)?;
+            Ok(review.before)
+        }
     }
 
     /// Holds a workspace for a product while it works in it, until what this returns is dropped or

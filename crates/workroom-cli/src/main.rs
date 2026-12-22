@@ -3,9 +3,11 @@
 //! of the principles: results on standard output, everything else on standard error, `--json` for
 //! scripts, and prompts only on a terminal.
 
+mod doctor;
 mod error;
 mod navigation;
 mod output;
+mod review;
 mod schema;
 
 use std::ffi::OsString;
@@ -14,7 +16,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use workroom::{Error, Workroom};
+use workroom::Workroom;
 use workroom_fs::{FsDirectories, FsRegistry, Place};
 
 use error::CliError;
@@ -102,6 +104,8 @@ enum Command {
     },
     /// Point a workspace at another main directory, keeping its name and every product's data.
     Move {
+        #[command(flatten)]
+        options: review::Options,
         /// The workspace to move.
         name: String,
         /// The new main directory. By default, the one `init` would find from here.
@@ -113,6 +117,8 @@ enum Command {
     },
     /// Rename a workspace, with every product's data. Refused while a product holds it.
     Rename {
+        #[command(flatten)]
+        options: review::Options,
         /// The workspace's current name.
         old: String,
         /// The new name.
@@ -121,12 +127,16 @@ enum Command {
     /// Delete a workspace and every product's data in it. The main directory and its files are not
     /// touched. Refused while a product holds it.
     Delete {
+        #[command(flatten)]
+        options: review::Options,
         /// The workspace to delete.
         name: String,
         /// Do not ask for the name to be typed. Needed when there is no terminal to ask on.
         #[arg(long)]
         yes: bool,
     },
+    /// Inspect registry health without changing any files.
+    Doctor,
     /// Print the JSON Schema of every --json output, with every error code. Always JSON, so a script
     /// or a model can read the interface from the program itself.
     Schema,
@@ -153,7 +163,7 @@ fn main() -> ExitCode {
                 answer.text
             },
             as_json,
-            committed || answer.json["created"] == true,
+            (committed && answer.json.get("operation").is_none()) || answer.json["created"] == true,
         ),
         Err(error) => {
             report(&error, as_json);
@@ -267,36 +277,43 @@ fn run(command: Command, prompt: bool) -> Result<Answer, CliError> {
         Command::Show { name, dir, explain } => navigation::show(name, dir, explain),
         Command::Ensure { dir, exact } => navigation::ensure(dir, exact),
         Command::Propose { dir } => navigation::propose(dir),
-        Command::Move { name, dir, nested } => {
+        Command::Doctor => doctor::run(),
+        Command::Move {
+            name,
+            dir,
+            nested,
+            options,
+        } => {
             let (place, room) = open()?;
             let dir = match dir {
                 Some(dir) => dir,
                 None => room.find_main_dir(&place.working_dir)?,
             };
-            Ok(output::moved(&room.move_to(&name, &dir, nested)?))
+            review::run(
+                &room,
+                &name,
+                workroom::Change::Move(&dir, nested),
+                options,
+                false,
+                prompt,
+            )
         }
-        Command::Rename { old, new } => Ok(output::renamed(&open()?.1.rename(&old, &new)?)),
-        Command::Delete { name, yes } => {
-            let room = open()?.1;
-            let found = room.show(&name)?;
-            if !yes {
-                if !prompt {
-                    return Err(CliError::NoTerminal("--yes"));
-                }
-                let typed = workroom_prompt::confirm_deletion(
-                    &mut io::stdin().lock(),
-                    &mut io::stderr(),
-                    found.workspace.name.as_str(),
-                    &found.folder,
-                )?;
-                if !typed {
-                    return Err(Error::NotConfirmed(found.workspace.name).into());
-                }
-            }
-            Ok(output::deleted(
-                &room.delete(found.workspace.name.as_str())?,
-            ))
-        }
+        Command::Rename { old, new, options } => review::run(
+            &open()?.1,
+            &old,
+            workroom::Change::Rename(&new),
+            options,
+            false,
+            prompt,
+        ),
+        Command::Delete { name, yes, options } => review::run(
+            &open()?.1,
+            &name,
+            workroom::Change::Delete,
+            options,
+            !yes,
+            prompt,
+        ),
     }
 }
 
@@ -352,6 +369,25 @@ mod tests {
             let parsed = Cli::command().try_get_matches_from(command.split_whitespace());
             assert!(parsed.is_ok(), "'{command}' does not parse: {parsed:?}");
         }
+    }
+
+    #[test]
+    fn guide_commands_match_the_parser_and_schema() {
+        let document = schema::document();
+        let mut count = 0;
+        for guide in [
+            include_str!("../../../docs/cli.md"),
+            include_str!("../../../docs/automation.md"),
+        ] {
+            for line in guide.lines().filter(|line| line.starts_with("workroom ")) {
+                let args = line.split('>').next().unwrap().split_whitespace();
+                let parsed = Cli::command().try_get_matches_from(args).unwrap();
+                let name = parsed.subcommand_name().unwrap();
+                assert!(document["commands"][name].is_object(), "{line}");
+                count += 1;
+            }
+        }
+        assert_eq!(count, 12);
     }
 
     #[test]

@@ -182,6 +182,109 @@ fn a_waiting_product_cannot_acquire_a_removed_registration() {
 }
 
 #[test]
+fn reopened_registry_matches_a_generated_lifecycle() {
+    for seed in 1..=8u32 {
+        let dir = TestDir::new();
+        let mut random = seed;
+        let mut name = "app";
+        let mut path = dir.0.join("a");
+        let mut exists = false;
+        let mut held = None;
+        let mut payload = String::new();
+        let product = Product::parse("bench").unwrap();
+        for step in 0..64 {
+            random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+            let app = room(&dir.0);
+            let key = Name::parse(name).unwrap();
+            match random >> 29 {
+                0 | 1 if !exists => {
+                    app.create(name, &path, false).unwrap();
+                    exists = true;
+                    payload = format!("{seed}-{step}");
+                    fs::write(
+                        app.data_dir(&key, &product).unwrap().join("value"),
+                        &payload,
+                    )
+                    .unwrap();
+                }
+                2 if exists => held = Some(app.hold(&key, &product).unwrap()),
+                3 => held = None,
+                4 if exists => {
+                    let new = if name == "app" { "other" } else { "app" };
+                    let result = app.rename(name, new);
+                    if held.is_some() {
+                        assert!(matches!(result, Err(Error::InUse { .. })));
+                    } else {
+                        result.unwrap();
+                        name = new;
+                    }
+                }
+                5 if exists => {
+                    path = dir.0.join(if path.ends_with("a") { "b" } else { "a" });
+                    app.move_to(name, &path, false).unwrap();
+                }
+                6 if exists => {
+                    let result = app.delete(name);
+                    if held.is_some() {
+                        assert!(matches!(result, Err(Error::InUse { .. })));
+                    } else {
+                        result.unwrap();
+                        exists = false;
+                        assert!(app.delete(name).is_err());
+                    }
+                }
+                _ if exists => {
+                    for edit in [
+                        workroom::Change::Move(&dir.0.join("target"), false),
+                        workroom::Change::Rename("third"),
+                        workroom::Change::Delete,
+                    ] {
+                        assert!(app
+                            .apply(name, edit, |_| Err(Error::NotConfirmed(key.clone())))
+                            .is_err());
+                    }
+                }
+                _ => assert!(app.locate(&path).is_err()),
+            }
+            let reopened = room(&dir.0);
+            assert_eq!(reopened.list().unwrap().len(), usize::from(exists));
+            if exists {
+                let details = reopened.show(name).unwrap();
+                assert_eq!(reopened.locate(&path).unwrap(), details.workspace);
+                assert_eq!(details.workspace.dir, path);
+                assert_eq!(
+                    fs::read_to_string(details.folder.join("bench/value")).unwrap(),
+                    payload
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn interrupted_removal_is_recovered_by_exact_path_even_after_name_reuse() {
+    let dir = TestDir::new();
+    let app = room(&dir.0);
+    let path = dir.0.join("a");
+    fs::write(path.join("source"), "keep").unwrap();
+    let folder = app.create("app", &path, false).unwrap().folder;
+    let leftover = dir.0.join("root/.deleting-app-99-0");
+    fs::rename(&folder, &leftover).unwrap();
+    assert!(app.show("app").is_err());
+    app.create("app", &path, false).unwrap();
+    fs::write(folder.join("replacement"), "fresh").unwrap();
+    let quarantine = dir.0.join("quarantine");
+    fs::rename(&leftover, &quarantine).unwrap();
+    fs::remove_dir_all(quarantine).unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join("replacement")).unwrap(),
+        "fresh"
+    );
+    assert_eq!(fs::read_to_string(path.join("source")).unwrap(), "keep");
+    assert!(room(&dir.0).show("app").is_ok());
+}
+
+#[test]
 fn interrupted_move_cannot_own_another_writers_staging_file() {
     let dir = TestDir::new();
     let app = room(&dir.0).create("app", &dir.0.join("a"), false).unwrap();
