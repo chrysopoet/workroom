@@ -8,12 +8,3 @@ adr = "bnsa"
 # ---- next
 
 # ---- later
-
-[[item]]
-id = "platforms"
-horizon = "later"
-title = "Verify the guarantees on supported systems"
-goal = "workspaces"
-design = '''
-Run the lifecycle, path, locking, prompt and interoperability cases on macOS, Linux and native Windows. Record actual coverage, distinguish Wine from native execution and retain qualifications until verified. Leave CI scheduling unchanged.
-'''

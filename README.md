@@ -24,7 +24,7 @@ A product that works in a workspace holds it with a lock that the system release
 
 ### Install
 
-You need Rust 1.89 or newer, with `cargo`. Runs on macOS, Linux and Windows. Its behaviour is verified on macOS; Linux is checked in a container, and Windows only under Wine.
+You need Rust 1.89 or newer, with `cargo`. The workspace tests passed locally on macOS and on [Linux and native Windows](https://github.com/chrysopoet/workroom/actions/runs/51095155087). See [platform coverage](docs/holds.md#platform-coverage) for terminal and filesystem limits.
 
 ```sh
 git clone https://github.com/chrysopoet/workroom
