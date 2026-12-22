@@ -94,6 +94,9 @@
     "workspace": {
       "additionalProperties": false,
       "properties": {
+        "current": {
+          "type": "boolean"
+        },
         "dir": {
           "description": "The real path of the main directory.",
           "type": "string"
@@ -106,9 +109,59 @@
           "description": "The workspace folder, which holds the data directory of each product.",
           "type": "string"
         },
+        "holder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "description": "The workspace name.",
           "type": "string"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resolution": {
+          "additionalProperties": false,
+          "properties": {
+            "match": {
+              "enum": [
+                "exact",
+                "ancestor"
+              ]
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "precedence": {
+              "type": "string"
+            },
+            "requested": {
+              "type": "string"
+            },
+            "resolved": {
+              "type": "string"
+            },
+            "selected": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "requested",
+            "resolved",
+            "selected",
+            "match",
+            "parent",
+            "precedence"
+          ],
+          "type": "object"
         },
         "state": {
           "enum": [
@@ -177,6 +230,52 @@
       "required_unattended": "--yes",
       "writes": true
     },
+    "ensure": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--dir",
+          "global": false,
+          "help": "Directory to own",
+          "id": "dir",
+          "required": true,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--exact",
+          "global": false,
+          "help": "Require this exact root. Refuse an existing ancestor instead of nesting",
+          "id": "exact",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Reuse an owner or register the project once, without prompting",
+      "output": "ensure",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": true
+    },
     "init": {
       "arguments": [
         {
@@ -234,6 +333,51 @@
     },
     "list": {
       "arguments": [
+        {
+          "default": false,
+          "flag": "--missing",
+          "global": false,
+          "help": "Only confirmed missing directories",
+          "id": "missing",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--in-use",
+          "global": false,
+          "help": "Only workspaces with a holder. Checks product locks",
+          "id": "in_use",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--names",
+          "global": false,
+          "help": "Print names only in text",
+          "id": "names",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--long",
+          "global": false,
+          "help": "Include data folders and holders. Checks product locks",
+          "id": "long",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--tree",
+          "global": false,
+          "help": "Sort by main directory and indent nested workspaces",
+          "id": "tree",
+          "required": false,
+          "type": "boolean"
+        },
         {
           "default": false,
           "flag": "--json",
@@ -315,6 +459,43 @@
       "required_unattended": null,
       "writes": true
     },
+    "propose": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--dir",
+          "global": false,
+          "help": "Directory to inspect, defaulting to the current directory",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "effect": "Show ownership or a first-use command without creating anything",
+      "output": "propose",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
     "rename": {
       "arguments": [
         {
@@ -392,6 +573,24 @@
     "show": {
       "arguments": [
         {
+          "default": null,
+          "flag": "--dir",
+          "global": false,
+          "help": "Look up this directory instead of the current one",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--explain",
+          "global": false,
+          "help": "Show path resolution and nearest ancestor precedence",
+          "id": "explain",
+          "required": false,
+          "type": "boolean"
+        },
+        {
           "default": "nearest owning workspace",
           "flag": null,
           "global": false,
@@ -445,6 +644,22 @@
     "delete": {
       "$ref": "#/$defs/workspace"
     },
+    "ensure": {
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "$ref": "#/$defs/workspace"
+        }
+      },
+      "required": [
+        "created",
+        "workspace"
+      ],
+      "type": "object"
+    },
     "error": {
       "$ref": "#/$defs/error"
     },
@@ -454,6 +669,9 @@
     "list": {
       "additionalProperties": false,
       "properties": {
+        "count": {
+          "type": "integer"
+        },
         "issues": {
           "items": {
             "additionalProperties": false,
@@ -491,6 +709,40 @@
     },
     "move": {
       "$ref": "#/$defs/workspace"
+    },
+    "propose": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dir": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "git",
+            "directory",
+            "registered"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "dir",
+        "reason",
+        "command"
+      ],
+      "type": "object"
     },
     "rename": {
       "additionalProperties": false,

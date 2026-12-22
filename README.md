@@ -52,6 +52,12 @@ main directory: /path/to/your/project
 folder: ~/.chrysopoet/workspaces/anvil
 ```
 
+### Find or register a project
+
+Use `workroom propose --dir .` for a read-only suggestion. It reports an existing owner first. Otherwise it chooses the nearest Git root below home, falling back to the given folder. The JSON command is an argument array. Use `ensure --dir .` for repeatable setup. It reuses the nearest owner, even for a nested project. `ensure --exact --dir .` requests that exact directory and refuses an existing ancestor. Use `init --nested --name NAME --dir .` to explicitly create a child. `show --dir . --explain` follows links and shows the winning registration.
+
+List order is by name, or by directory with `--tree`. A star marks the current workspace. Combine `--missing` and `--in-use` to intersect filters. Only `--in-use` and `--long` check holders. `--names` prints one healthy name per line and excludes tree and long views. JSON always includes full rows, the filtered count and any inspection issues.
+
 ### Automation
 
 Read `workroom schema` for the installed version, arguments, effects, prompts, exits and closed JSON outputs. Interface version 2 adds workspace state and list issues. Pin the interface version when validating responses. Treat new fields in closed objects as breaking changes.
