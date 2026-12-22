@@ -7,63 +7,13 @@ adr = "bnsa"
 
 # ---- next
 
-[[item]]
-id = "deletion"
-horizon = "next"
-title = "Report deletion outcomes and recover interrupted cleanup"
-goal = "workspaces"
-design = '''
-Distinguish refusal, failure before commit, removal with outstanding cleanup and completion. Interrupt each stage and retry after reusing the name. Identify the exact leftover and document a verified recovery path that preserves the replacement and project files.
-'''
-
-[[item]]
-id = "doctor"
-horizon = "next"
-title = "Diagnose registry problems without writing"
-goal = "workspaces"
-after = ["deletion"]
-design = '''
-Add workroom doctor with text and JSON findings, counts, affected paths and specific next steps. Cover missing roots, invalid or unreadable records, duplicate directories, case conflicts, occupied names, stale temporary folders, incomplete deletions and unexpected modes where supported. Verify no writes and distinguish live operations.
-'''
-
-[[item]]
-id = "sequences"
-horizon = "next"
-title = "Check lifecycle sequences against a reference model"
-goal = "workspaces"
-after = ["deletion"]
-design = '''
-Compare generated sequences of registration, lookup, holds, moves, renames, deletion and retries with a simple state model. Use deterministic barriers across processes and inject failures around each commit. Check the reopened registry and product data.
-'''
-
 # ---- later
-
-[[item]]
-id = "preview"
-horizon = "later"
-title = "Show and bind the effects of destructive operations"
-goal = "workspaces"
-after = ["deletion"]
-design = '''
-Add --dry-run to move, rename and delete with JSON parity and --expect checks for stale targets. Show previous and proposed roots, name and data changes. Explain that move only changes registration. Before deletion identify preserved project files, removed data folder and products by folder name without reading their data. Revalidate after confirmation and test replacement during the prompt.
-'''
-
-[[item]]
-id = "guides"
-horizon = "later"
-title = "Teach common tasks and product integration"
-goal = "workspaces"
-after = ["doctor", "preview"]
-design = '''
-Reorganize the README around first use, discovery, ordinary and Git projects, nesting, relocation, deletion and recovery. Complete License using the owner's terms. Link tested CLI, automation, integration, storage and troubleshooting guides under docs. Cover Rust and external consumers, caller creation policy, identity, locks, failures and concurrent startup. Check examples against help and schema.
-'''
 
 [[item]]
 id = "platforms"
 horizon = "later"
 title = "Verify the guarantees on supported systems"
 goal = "workspaces"
-after = ["sequences", "guides"]
 design = '''
 Run the lifecycle, path, locking, prompt and interoperability cases on macOS, Linux and native Windows. Record actual coverage, distinguish Wine from native execution and retain qualifications until verified. Leave CI scheduling unchanged.
 '''
