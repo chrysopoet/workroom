@@ -10,6 +10,14 @@ adr = "bnsa"
 # ---- later
 
 [[item]]
+id = "replay-scope"
+horizon = "later"
+title = "Bind a local replay bundle to its workspace"
+design = '''
+Resolve a manifest against private layers and immutable asset identities. Test moved roots, missing layers and a same-named foreign workspace. Fail closed on mismatches and never restore old credentials or authority from the manifest.
+'''
+
+[[item]]
 id = "compounder-workspace"
 horizon = "later"
 title = "Scope evidence references to the owning workspace"
