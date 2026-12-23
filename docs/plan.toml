@@ -8,3 +8,11 @@ adr = "bnsa"
 # ---- next
 
 # ---- later
+
+[[item]]
+id = "compounder-workspace"
+horizon = "later"
+title = "Scope evidence references to the owning workspace"
+design = '''
+Resolve project identity and storage boundaries for session-local evidence. Replay identical relative paths in two workspaces. Reject cross-workspace references and keep private source out of shared assets. Exercise this optional adapter with a fixture for the Chrysopoet compounder-workspace comparison.
+'''
