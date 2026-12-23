@@ -18,6 +18,15 @@ Resolve a manifest against private layers and immutable asset identities. Test m
 '''
 
 [[item]]
+id = "world-export"
+horizon = "later"
+title = "Test the minimum portable replay manifest on disposable workspaces"
+after = ["replay-scope"]
+design = '''
+Export synthetic layer identities, versioned operations and receipts. Reopen offline in a second workspace using fresh grants. Reject missing assets, stale roots and undeclared private payloads. Keep credentials and mutable host paths out of the bundle.
+'''
+
+[[item]]
 id = "compounder-workspace"
 horizon = "later"
 title = "Scope evidence references to the owning workspace"
