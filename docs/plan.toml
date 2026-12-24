@@ -1,3 +1,5 @@
+namespace = "chrysopoet/workroom"
+
 # ---- goals
 
 [[goal]]
@@ -8,7 +10,7 @@ adr = "bnsa"
 # ---- next
 
 [[item]]
-id = "compounder-workspace"
+id = "chrysopoet/workroom/compounder-workspace"
 horizon = "next"
 title = "Scope evidence references to the owning workspace"
 delivers = ["bnsa/c1"]
@@ -19,7 +21,7 @@ Resolve project identity and storage boundaries for session-local evidence. Repl
 # ---- later
 
 [[item]]
-id = "session-scope"
+id = "chrysopoet/workroom/session-scope"
 horizon = "later"
 title = "Bind replay references to a workspace through rename and concurrent access"
 design = '''
@@ -27,7 +29,7 @@ Keep an active session reference valid across a verified rename. Reject a siblin
 '''
 
 [[item]]
-id = "replay-scope"
+id = "chrysopoet/workroom/replay-scope"
 horizon = "later"
 title = "Bind a local replay bundle to its workspace"
 design = '''
@@ -35,10 +37,10 @@ Resolve a manifest against private layers and immutable asset identities. Test m
 '''
 
 [[item]]
-id = "world-export"
+id = "chrysopoet/workroom/world-export"
 horizon = "later"
 title = "Test the minimum portable replay manifest on disposable workspaces"
-after = ["replay-scope"]
+after = ["chrysopoet/workroom/replay-scope"]
 design = '''
 Export synthetic layer identities, versioned operations and receipts. Reopen offline in a second workspace using fresh grants. Reject missing assets, stale roots and undeclared private payloads. Keep credentials and mutable host paths out of the bundle.
 '''
