@@ -12,12 +12,16 @@ Inspect a solution with `cr8ctl model show adr:ID`. Revise its Decision section 
 ## Goals
 
 - **Current** · `workspaces` Keep workspace identity and data reliable for people, agents and products
+  - [ ] `bnsa/c1` When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused.
 
 ## Plan
 
+### Next
+
+- `compounder-workspace` Scope evidence references to the owning workspace · ready
+
 ### Later
 
-- `compounder-workspace` Scope evidence references to the owning workspace
 - `session-scope` Bind replay references to a workspace through rename and concurrent access
 - `replay-scope` Bind a local replay bundle to its workspace
 - `world-export` Test the minimum portable replay manifest on disposable workspaces · after `replay-scope`
