@@ -1,4 +1,4 @@
-# ADR bnsa: workroom: workspaces for every product
+# ADR chrysopoet/workroom/bnsa: workroom: workspaces for every product
 
 ## Context
 
