@@ -11,8 +11,8 @@ Inspect a solution with `cr8ctl model show adr:ID`. Revise its Decision section 
 
 ## Goals
 
-- **Current** · `workspaces` Keep workspace identity and data reliable for people, agents and products
-  - [ ] `bnsa/c1` When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused.
+- **Current** · `chrysopoet/workroom/workspaces` Keep workspace identity and data reliable for people, agents and products
+  - [ ] `chrysopoet/workroom/bnsa/c1` When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused.
 
 ## Plan
 
@@ -32,7 +32,7 @@ Inspect a solution with `cr8ctl model show adr:ID`. Revise its Decision section 
 
 ## Decisions
 
-- [`bnsa` workroom: workspaces for every product](adr/2026-12-03-153254-bnsa-workroom-workspaces-for-every-product.md#decision)
+- [`chrysopoet/workroom/bnsa` workroom: workspaces for every product](adr/2026-12-03-153254-bnsa-workroom-workspaces-for-every-product.md#decision)
   > **Stage:** incubating.
 
 ## Reference

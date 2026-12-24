@@ -3,9 +3,9 @@ namespace = "chrysopoet/workroom"
 # ---- goals
 
 [[goal]]
-id = "workspaces"
+id = "chrysopoet/workroom/workspaces"
 title = "Keep workspace identity and data reliable for people, agents and products"
-adr = "bnsa"
+adr = "chrysopoet/workroom/bnsa"
 
 # ---- next
 
@@ -13,7 +13,7 @@ adr = "bnsa"
 id = "chrysopoet/workroom/compounder-workspace"
 horizon = "next"
 title = "Scope evidence references to the owning workspace"
-delivers = ["bnsa/c1"]
+delivers = ["chrysopoet/workroom/bnsa/c1"]
 design = '''
 Resolve project identity and storage boundaries for session-local evidence. Replay identical relative paths in two workspaces. Reject cross-workspace references and keep private source out of shared assets. Exercise this optional adapter with a fixture for the Chrysopoet compounder-workspace comparison.
 '''
