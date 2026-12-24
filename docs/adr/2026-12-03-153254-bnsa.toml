@@ -1,1 +1,5 @@
 area = "product"
+
+[[claim]]
+id = "c1"
+text = "When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused."
