@@ -2,11 +2,6 @@ namespace = "chrysopoet/workroom"
 
 # ---- goals
 
-[[goal]]
-id = "chrysopoet/workroom/workspaces"
-title = "Keep workspace identity and data reliable for people, agents and products"
-adr = "chrysopoet/workroom/bnsa"
-
 # ---- next
 
 # ---- later

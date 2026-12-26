@@ -1,0 +1,6 @@
+commit = "b54e0d0269318ab29f22c5cfdbfa51cbf9d76b22"
+date = 2026-12-26
+
+[[result]]
+check = "test crates/workroom-fs/tests/fs.rs::compounder_workspace_evidence"
+verdict = "pass"

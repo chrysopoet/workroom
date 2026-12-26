@@ -11,8 +11,7 @@ Inspect a solution with `cr8ctl model show adr:ID`. Revise its Decision section 
 
 ## Goals
 
-- **Current** · `chrysopoet/workroom/workspaces` Keep workspace identity and data reliable for people, agents and products
-  - [ ] `chrysopoet/workroom/bnsa/c1` When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused.
+No goal recorded.
 
 ## Plan
 
