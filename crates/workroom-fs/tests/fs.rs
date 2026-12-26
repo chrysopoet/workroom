@@ -88,6 +88,33 @@ fn compounder_workspace_evidence() {
     assert!(registry.read_evidence(&first, &a).is_err());
 }
 
+#[test]
+fn session_survives_rename_but_never_replacement() {
+    let scratch = Scratch::new("session");
+    let room = scratch.room();
+    let root = scratch.dir("project");
+    fs::write(root.join("input"), "original").unwrap();
+    room.create("old", &root, false).unwrap();
+    let registry = scratch.registry();
+    let lease = registry.evidence(&name("old"), Path::new("input")).unwrap();
+    room.rename("old", "new").unwrap();
+    let new = name("new");
+    assert!(registry.read_evidence(&name("old"), &lease).is_err());
+    let first = registry.open_evidence(&new, &lease).unwrap();
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(|| scratch.registry().open_evidence(&new, &lease).unwrap());
+        let mut second = reader.join().unwrap();
+        assert!(room.rename("new", "other").is_err());
+        drop(first);
+        assert!(room.delete("new").is_err());
+        assert_eq!(std::io::read_to_string(&mut second).unwrap(), "original");
+    });
+    room.delete("new").unwrap();
+    room.create("new", &root, false).unwrap();
+    assert!(registry.read_evidence(&new, &lease).is_err());
+    assert!(registry.evidence(&new, Path::new("input")).is_ok());
+}
+
 fn product(text: &str) -> Product {
     Product::parse(text).unwrap()
 }

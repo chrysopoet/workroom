@@ -1,8 +1,8 @@
 use super::{unique_suffix, FsRegistry};
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use workroom::{Name, Registry, Workspace};
+use workroom::{Name, Product, Registry, Workspace};
 
 /// A private, process-local source reference. It contains no file contents or grants.
 /// Resolve against the workspace selected independently by the caller.
@@ -72,8 +72,9 @@ impl FsRegistry {
         })
     }
 
-    /// Read current bytes only while the original registration and root still match.
-    pub fn read_evidence(&self, name: &Name, evidence: &Evidence) -> io::Result<Vec<u8>> {
+    /// Validate under the registry lock and hold the workspace until the reader drops.
+    /// Between reads a verified rename can carry the reference to the new name.
+    pub fn open_evidence(&self, name: &Name, evidence: &Evidence) -> io::Result<impl Read + use<>> {
         let _lock = self.begin_change().map_err(io::Error::other)?;
         if self.root().canonicalize()? != evidence.registry
             || self.generation(name, false)? != evidence.generation
@@ -81,6 +82,30 @@ impl FsRegistry {
         {
             return Err(refused());
         }
-        fs::read(evidence.root.join(&evidence.relative))
+        let product = Product::parse("evidence").map_err(io::Error::other)?;
+        let hold = self
+            .hold_in_change(name, &product)
+            .map_err(io::Error::other)?;
+        let file = fs::File::open(evidence.root.join(&evidence.relative))?;
+        Ok(Reader { file, _hold: hold })
+    }
+
+    /// Read current bytes only while the original registration and root still match.
+    pub fn read_evidence(&self, name: &Name, evidence: &Evidence) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.open_evidence(name, evidence)?
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+}
+
+struct Reader {
+    file: fs::File,
+    _hold: super::FsHold,
+}
+
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.file.read(buf)
     }
 }
