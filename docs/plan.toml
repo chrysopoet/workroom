@@ -9,28 +9,4 @@ adr = "chrysopoet/workroom/bnsa"
 
 # ---- next
 
-[[item]]
-id = "chrysopoet/workroom/compounder-workspace"
-horizon = "next"
-title = "Scope evidence references to the owning workspace"
-design = '''
-Resolve project identity and storage boundaries for session-local evidence. Replay identical relative paths in two workspaces. Reject cross-workspace references and keep private source out of shared assets. Exercise this optional adapter with a fixture for the Chrysopoet compounder-workspace comparison.
-'''
-
-[[item]]
-id = "chrysopoet/workroom/session-scope"
-horizon = "next"
-title = "Bind replay references to a workspace through rename and concurrent access"
-design = '''
-Keep an active session reference valid across a verified rename. Reject a sibling workspace with the same relative paths and a stale lease after replacement. Test lookup and cleanup races with independent readers. Make references opaque to monitoring and measurement consumers.
-'''
-
-[[item]]
-id = "chrysopoet/workroom/world-export"
-horizon = "next"
-title = "Test the minimum portable replay manifest on disposable workspaces"
-design = '''
-Export synthetic layer identities, versioned operations and receipts. Reopen offline in a second workspace using fresh grants. Reject missing assets, stale roots and undeclared private payloads. Keep credentials and mutable host paths out of the bundle.
-'''
-
 # ---- later

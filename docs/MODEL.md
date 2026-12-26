@@ -16,11 +16,7 @@ Inspect a solution with `cr8ctl model show adr:ID`. Revise its Decision section 
 
 ## Plan
 
-### Next
-
-- `chrysopoet/workroom/compounder-workspace` Scope evidence references to the owning workspace · ready
-- `chrysopoet/workroom/session-scope` Bind replay references to a workspace through rename and concurrent access · ready
-- `chrysopoet/workroom/world-export` Test the minimum portable replay manifest on disposable workspaces · ready
+No items recorded.
 
 ## Open questions
 
