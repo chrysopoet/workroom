@@ -158,6 +158,81 @@ fn local_bundle_requires_the_original_layers_assets_and_workspace() {
         .is_err());
 }
 
+// The only supported portable operation joins two synthetic inputs. The wire
+// format has no string, extension or payload slots. Recompute it in full.
+fn portable_manifest(
+    registry: &FsRegistry,
+    workspace: &Name,
+    grant: &workroom_fs::Evidence,
+    asset: Option<&[u8]>,
+) -> std::io::Result<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let asset = asset.ok_or(std::io::ErrorKind::NotFound)?;
+    let layer = registry.read_evidence(workspace, grant)?;
+    let mut record = b"join/v1".to_vec();
+    record.extend(Sha256::digest(&layer));
+    record.extend(Sha256::digest(asset));
+    record.extend(
+        Sha256::new()
+            .chain_update(layer)
+            .chain_update(asset)
+            .finalize(),
+    );
+    Ok(record)
+}
+
+#[test]
+fn portable_replay_uses_only_fresh_destination_access() {
+    let source = Scratch::new("source");
+    let target = Scratch::new("target");
+    let prepare = |scratch: &Scratch, label: &str| {
+        let root = scratch.dir(label);
+        fs::write(root.join("layer"), "synthetic").unwrap();
+        fs::write(root.join("credentials"), "never export").unwrap();
+        scratch.room().create(label, &root, false).unwrap();
+        scratch
+            .registry()
+            .evidence(&name(label), Path::new("layer"))
+            .unwrap()
+    };
+    let original = prepare(&source, "origin");
+    let asset = Some(b"fixture".as_slice());
+    let wire = portable_manifest(&source.registry(), &name("origin"), &original, asset).unwrap();
+    assert_eq!(wire.len(), 7 + 3 * 32);
+    let fresh = prepare(&target, "destination");
+    let reopen = |record: &[u8], grant: &workroom_fs::Evidence, bytes: Option<&[u8]>| {
+        portable_manifest(&target.registry(), &name("destination"), grant, bytes)
+            .is_ok_and(|computed| computed == record)
+    };
+    assert!(!reopen(&wire, &original, asset));
+    drop(source);
+    assert!(reopen(&wire, &fresh, asset));
+    assert!(!reopen(&wire, &fresh, None));
+    assert!(!reopen(&wire, &fresh, Some(b"other")));
+    for offset in [6, 7, 39, 71] {
+        let mut corrupt = wire.clone();
+        corrupt[offset] ^= 1;
+        assert!(!reopen(&corrupt, &fresh, asset));
+    }
+    let mut extra = wire.clone();
+    extra.extend(b"never export");
+    assert!(!reopen(&extra, &fresh, asset));
+    let path = target.0.join("destination");
+    fs::rename(&path, target.0.join("original")).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("layer"), "synthetic").unwrap();
+    assert!(!reopen(&wire, &fresh, asset));
+    let renewed = target
+        .registry()
+        .evidence(&name("destination"), Path::new("layer"))
+        .unwrap();
+    assert!(reopen(&wire, &renewed, asset));
+    let moved = target.dir("moved");
+    fs::write(moved.join("layer"), "synthetic").unwrap();
+    target.room().move_to("destination", &moved, false).unwrap();
+    assert!(!reopen(&wire, &renewed, asset));
+}
+
 fn product(text: &str) -> Product {
     Product::parse(text).unwrap()
 }

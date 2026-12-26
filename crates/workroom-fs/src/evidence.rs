@@ -12,7 +12,26 @@ pub struct Evidence {
     registry: PathBuf,
     generation: String,
     root: PathBuf,
+    directory: [u8; 16],
     relative: PathBuf,
+}
+
+// A directory can be replaced without editing the registration.
+fn directory_id(path: &Path) -> io::Result<[u8; 16]> {
+    let metadata = fs::metadata(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok(((u128::from(metadata.dev()) << 64) | u128::from(metadata.ino())).to_le_bytes())
+    }
+    #[cfg(not(unix))]
+    {
+        let created = metadata
+            .created()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(io::Error::other)?;
+        Ok(created.as_nanos().to_le_bytes())
+    }
 }
 
 fn refused() -> io::Error {
@@ -63,6 +82,7 @@ impl FsRegistry {
             owner.registry.as_os_str().as_encoded_bytes(),
         ));
         hash.update(Sha256::digest(&owner.generation));
+        hash.update(owner.directory);
         hash.update(Sha256::digest(owner.root.as_os_str().as_encoded_bytes()));
         hash.update((layers.len() as u64).to_le_bytes());
         let mut contents = Vec::new();
@@ -128,6 +148,7 @@ impl FsRegistry {
         Ok(Evidence {
             registry: self.root().canonicalize()?,
             generation: self.generation(name, true)?,
+            directory: directory_id(&owner.dir)?,
             root: owner.dir,
             relative: relative.to_owned(),
         })
@@ -140,6 +161,7 @@ impl FsRegistry {
         if self.root().canonicalize()? != evidence.registry
             || self.generation(name, false)? != evidence.generation
             || self.source(name, &evidence.relative)?.dir != evidence.root
+            || directory_id(&evidence.root)? != evidence.directory
         {
             return Err(refused());
         }
