@@ -50,6 +50,44 @@ fn name(text: &str) -> Name {
     Name::parse(text).unwrap()
 }
 
+#[test]
+fn compounder_workspace_evidence() {
+    let scratch = Scratch::new("compounder");
+    let registry = scratch.registry();
+    let relative = Path::new("src/input");
+    for label in ["first", "second"] {
+        let root = scratch.dir(label);
+        fs::create_dir(root.join("src")).unwrap();
+        fs::write(root.join(relative), label).unwrap();
+        scratch.room().create(label, &root, false).unwrap();
+    }
+    let first = name("first");
+    let second = name("second");
+    let a = registry.evidence(&first, relative).unwrap();
+    let b = registry.evidence(&second, relative).unwrap();
+    assert_eq!(registry.read_evidence(&first, &a).unwrap(), b"first");
+    assert_eq!(registry.read_evidence(&second, &b).unwrap(), b"second");
+    assert!(registry.read_evidence(&second, &a).is_err());
+    assert!(registry.read_evidence(&first, &b).is_err());
+    #[cfg(unix)]
+    {
+        let link = scratch.0.join("first/link");
+        std::os::unix::fs::symlink(scratch.0.join("second/src/input"), link).unwrap();
+        assert!(registry.evidence(&first, Path::new("link")).is_err());
+    }
+    assert!(registry
+        .evidence(&first, Path::new("../second/src/input"))
+        .is_err());
+    assert!(registry
+        .evidence(&first, &scratch.0.join("second/src/input"))
+        .is_err());
+    scratch
+        .room()
+        .create("inner", &scratch.dir("first/src"), true)
+        .unwrap();
+    assert!(registry.read_evidence(&first, &a).is_err());
+}
+
 fn product(text: &str) -> Product {
     Product::parse(text).unwrap()
 }

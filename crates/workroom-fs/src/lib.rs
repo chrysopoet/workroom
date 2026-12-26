@@ -11,6 +11,9 @@
 // Every public item is documented: a product that depends on workroom reads this API in rustdoc.
 #![warn(missing_docs)]
 
+mod evidence;
+pub use evidence::Evidence;
+
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
