@@ -26,18 +26,9 @@ Keep an active session reference valid across a verified rename. Reject a siblin
 '''
 
 [[item]]
-id = "chrysopoet/workroom/replay-scope"
-horizon = "next"
-title = "Bind a local replay bundle to its workspace"
-design = '''
-Resolve a manifest against private layers and immutable asset identities. Test moved roots, missing layers and a same-named foreign workspace. Fail closed on mismatches and never restore old credentials or authority from the manifest.
-'''
-
-[[item]]
 id = "chrysopoet/workroom/world-export"
 horizon = "next"
 title = "Test the minimum portable replay manifest on disposable workspaces"
-after = ["chrysopoet/workroom/replay-scope"]
 design = '''
 Export synthetic layer identities, versioned operations and receipts. Reopen offline in a second workspace using fresh grants. Reject missing assets, stale roots and undeclared private payloads. Keep credentials and mutable host paths out of the bundle.
 '''
