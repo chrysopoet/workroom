@@ -2,45 +2,6 @@ namespace = "chrysopoet/workroom"
 
 # ---- goals
 
-[[goal]]
-id = "chrysopoet/workroom/workspaces"
-title = "Keep workspace identity and data reliable for people, agents and products"
-adr = "chrysopoet/workroom/bnsa"
-
 # ---- next
 
-[[item]]
-id = "chrysopoet/workroom/compounder-workspace"
-horizon = "next"
-title = "Scope evidence references to the owning workspace"
-delivers = ["chrysopoet/workroom/bnsa/c1"]
-design = '''
-Resolve project identity and storage boundaries for session-local evidence. Replay identical relative paths in two workspaces. Reject cross-workspace references and keep private source out of shared assets. Exercise this optional adapter with a fixture for the Chrysopoet compounder-workspace comparison.
-'''
-
 # ---- later
-
-[[item]]
-id = "chrysopoet/workroom/session-scope"
-horizon = "later"
-title = "Bind replay references to a workspace through rename and concurrent access"
-design = '''
-Keep an active session reference valid across a verified rename. Reject a sibling workspace with the same relative paths and a stale lease after replacement. Test lookup and cleanup races with independent readers. Make references opaque to monitoring and measurement consumers.
-'''
-
-[[item]]
-id = "chrysopoet/workroom/replay-scope"
-horizon = "later"
-title = "Bind a local replay bundle to its workspace"
-design = '''
-Resolve a manifest against private layers and immutable asset identities. Test moved roots, missing layers and a same-named foreign workspace. Fail closed on mismatches and never restore old credentials or authority from the manifest.
-'''
-
-[[item]]
-id = "chrysopoet/workroom/world-export"
-horizon = "later"
-title = "Test the minimum portable replay manifest on disposable workspaces"
-after = ["chrysopoet/workroom/replay-scope"]
-design = '''
-Export synthetic layer identities, versioned operations and receipts. Reopen offline in a second workspace using fresh grants. Reject missing assets, stale roots and undeclared private payloads. Keep credentials and mutable host paths out of the bundle.
-'''

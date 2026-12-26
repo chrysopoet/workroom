@@ -50,6 +50,189 @@ fn name(text: &str) -> Name {
     Name::parse(text).unwrap()
 }
 
+#[test]
+fn compounder_workspace_evidence() {
+    let scratch = Scratch::new("compounder");
+    let registry = scratch.registry();
+    let relative = Path::new("src/input");
+    for label in ["first", "second"] {
+        let root = scratch.dir(label);
+        fs::create_dir(root.join("src")).unwrap();
+        fs::write(root.join(relative), label).unwrap();
+        scratch.room().create(label, &root, false).unwrap();
+    }
+    let first = name("first");
+    let second = name("second");
+    let a = registry.evidence(&first, relative).unwrap();
+    let b = registry.evidence(&second, relative).unwrap();
+    assert_eq!(registry.read_evidence(&first, &a).unwrap(), b"first");
+    assert_eq!(registry.read_evidence(&second, &b).unwrap(), b"second");
+    assert!(registry.read_evidence(&second, &a).is_err());
+    assert!(registry.read_evidence(&first, &b).is_err());
+    #[cfg(unix)]
+    {
+        let link = scratch.0.join("first/link");
+        std::os::unix::fs::symlink(scratch.0.join("second/src/input"), link).unwrap();
+        assert!(registry.evidence(&first, Path::new("link")).is_err());
+    }
+    assert!(registry
+        .evidence(&first, Path::new("../second/src/input"))
+        .is_err());
+    assert!(registry
+        .evidence(&first, &scratch.0.join("second/src/input"))
+        .is_err());
+    scratch
+        .room()
+        .create("inner", &scratch.dir("first/src"), true)
+        .unwrap();
+    assert!(registry.read_evidence(&first, &a).is_err());
+}
+
+#[test]
+fn session_survives_rename_but_never_replacement() {
+    let scratch = Scratch::new("session");
+    let room = scratch.room();
+    let root = scratch.dir("project");
+    fs::write(root.join("input"), "original").unwrap();
+    room.create("old", &root, false).unwrap();
+    let registry = scratch.registry();
+    let lease = registry.evidence(&name("old"), Path::new("input")).unwrap();
+    room.rename("old", "new").unwrap();
+    let new = name("new");
+    assert!(registry.read_evidence(&name("old"), &lease).is_err());
+    let first = registry.open_evidence(&new, &lease).unwrap();
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(|| scratch.registry().open_evidence(&new, &lease).unwrap());
+        let mut second = reader.join().unwrap();
+        assert!(room.rename("new", "other").is_err());
+        drop(first);
+        assert!(room.delete("new").is_err());
+        assert_eq!(std::io::read_to_string(&mut second).unwrap(), "original");
+    });
+    room.delete("new").unwrap();
+    room.create("new", &root, false).unwrap();
+    assert!(registry.read_evidence(&new, &lease).is_err());
+    assert!(registry.evidence(&new, Path::new("input")).is_ok());
+}
+
+#[test]
+fn local_bundle_requires_the_original_layers_assets_and_workspace() {
+    let scratch = Scratch::new("local");
+    let room = scratch.room();
+    let registry = scratch.registry();
+    let owner = name("owner");
+    let input = Path::new("input");
+    let setup = |scratch: &Scratch| {
+        let root = scratch.dir("project");
+        fs::write(root.join(input), b"private").unwrap();
+        scratch.room().create("owner", &root, false).unwrap();
+        [scratch.registry().evidence(&owner, input).unwrap()]
+    };
+    let layers = setup(&scratch);
+    let assets: &[&[u8]] = &[b"immutable"];
+    let manifest = registry.local_manifest(&owner, &layers, assets).unwrap();
+    let replay = |assets: &[&[u8]]| registry.replay_local(&owner, &manifest, &layers, assets);
+    assert_eq!(replay(assets).unwrap(), [b"private"]);
+    assert!(replay(&[]).is_err());
+    assert!(replay(&[b"changed"]).is_err());
+    assert!(registry
+        .replay_local(&owner, &manifest, &[], assets)
+        .is_err());
+    let foreign = Scratch::new("foreign");
+    assert!(foreign
+        .registry()
+        .replay_local(&owner, &manifest, &setup(&foreign), assets)
+        .is_err());
+    let path = scratch.0.join("project/input");
+    fs::write(&path, "changed").unwrap();
+    assert!(replay(assets).is_err());
+    fs::remove_file(&path).unwrap();
+    assert!(replay(assets).is_err());
+    let moved = scratch.dir("moved");
+    fs::write(moved.join(input), "private").unwrap();
+    room.move_to("owner", &moved, false).unwrap();
+    assert!(replay(assets).is_err());
+    let fresh = registry.evidence(&owner, input).unwrap();
+    assert!(registry
+        .replay_local(&owner, &manifest, &[fresh], assets)
+        .is_err());
+}
+
+// The only supported portable operation joins two synthetic inputs. The wire
+// format has no string, extension or payload slots. Recompute it in full.
+fn portable_manifest(
+    registry: &FsRegistry,
+    workspace: &Name,
+    grant: &workroom_fs::Evidence,
+    asset: Option<&[u8]>,
+) -> std::io::Result<Vec<u8>> {
+    use sha2::{Digest, Sha256};
+    let asset = asset.ok_or(std::io::ErrorKind::NotFound)?;
+    let layer = registry.read_evidence(workspace, grant)?;
+    let mut record = b"join/v1".to_vec();
+    record.extend(Sha256::digest(&layer));
+    record.extend(Sha256::digest(asset));
+    record.extend(
+        Sha256::new()
+            .chain_update(layer)
+            .chain_update(asset)
+            .finalize(),
+    );
+    Ok(record)
+}
+
+#[test]
+fn portable_replay_uses_only_fresh_destination_access() {
+    let source = Scratch::new("source");
+    let target = Scratch::new("target");
+    let prepare = |scratch: &Scratch, label: &str| {
+        let root = scratch.dir(label);
+        fs::write(root.join("layer"), "synthetic").unwrap();
+        fs::write(root.join("credentials"), "never export").unwrap();
+        scratch.room().create(label, &root, false).unwrap();
+        scratch
+            .registry()
+            .evidence(&name(label), Path::new("layer"))
+            .unwrap()
+    };
+    let original = prepare(&source, "origin");
+    let asset = Some(b"fixture".as_slice());
+    let wire = portable_manifest(&source.registry(), &name("origin"), &original, asset).unwrap();
+    assert_eq!(wire.len(), 7 + 3 * 32);
+    let fresh = prepare(&target, "destination");
+    let reopen = |record: &[u8], grant: &workroom_fs::Evidence, bytes: Option<&[u8]>| {
+        portable_manifest(&target.registry(), &name("destination"), grant, bytes)
+            .is_ok_and(|computed| computed == record)
+    };
+    assert!(!reopen(&wire, &original, asset));
+    drop(source);
+    assert!(reopen(&wire, &fresh, asset));
+    assert!(!reopen(&wire, &fresh, None));
+    assert!(!reopen(&wire, &fresh, Some(b"other")));
+    for offset in [6, 7, 39, 71] {
+        let mut corrupt = wire.clone();
+        corrupt[offset] ^= 1;
+        assert!(!reopen(&corrupt, &fresh, asset));
+    }
+    let mut extra = wire.clone();
+    extra.extend(b"never export");
+    assert!(!reopen(&extra, &fresh, asset));
+    let path = target.0.join("destination");
+    fs::rename(&path, target.0.join("original")).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("layer"), "synthetic").unwrap();
+    assert!(!reopen(&wire, &fresh, asset));
+    let renewed = target
+        .registry()
+        .evidence(&name("destination"), Path::new("layer"))
+        .unwrap();
+    assert!(reopen(&wire, &renewed, asset));
+    let moved = target.dir("moved");
+    fs::write(moved.join("layer"), "synthetic").unwrap();
+    target.room().move_to("destination", &moved, false).unwrap();
+    assert!(!reopen(&wire, &renewed, asset));
+}
+
 fn product(text: &str) -> Product {
     Product::parse(text).unwrap()
 }
