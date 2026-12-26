@@ -115,6 +115,49 @@ fn session_survives_rename_but_never_replacement() {
     assert!(registry.evidence(&new, Path::new("input")).is_ok());
 }
 
+#[test]
+fn local_bundle_requires_the_original_layers_assets_and_workspace() {
+    let scratch = Scratch::new("local");
+    let room = scratch.room();
+    let registry = scratch.registry();
+    let owner = name("owner");
+    let input = Path::new("input");
+    let setup = |scratch: &Scratch| {
+        let root = scratch.dir("project");
+        fs::write(root.join(input), b"private").unwrap();
+        scratch.room().create("owner", &root, false).unwrap();
+        [scratch.registry().evidence(&owner, input).unwrap()]
+    };
+    let layers = setup(&scratch);
+    let assets: &[&[u8]] = &[b"immutable"];
+    let manifest = registry.local_manifest(&owner, &layers, assets).unwrap();
+    let replay = |assets: &[&[u8]]| registry.replay_local(&owner, &manifest, &layers, assets);
+    assert_eq!(replay(assets).unwrap(), [b"private"]);
+    assert!(replay(&[]).is_err());
+    assert!(replay(&[b"changed"]).is_err());
+    assert!(registry
+        .replay_local(&owner, &manifest, &[], assets)
+        .is_err());
+    let foreign = Scratch::new("foreign");
+    assert!(foreign
+        .registry()
+        .replay_local(&owner, &manifest, &setup(&foreign), assets)
+        .is_err());
+    let path = scratch.0.join("project/input");
+    fs::write(&path, "changed").unwrap();
+    assert!(replay(assets).is_err());
+    fs::remove_file(&path).unwrap();
+    assert!(replay(assets).is_err());
+    let moved = scratch.dir("moved");
+    fs::write(moved.join(input), "private").unwrap();
+    room.move_to("owner", &moved, false).unwrap();
+    assert!(replay(assets).is_err());
+    let fresh = registry.evidence(&owner, input).unwrap();
+    assert!(registry
+        .replay_local(&owner, &manifest, &[fresh], assets)
+        .is_err());
+}
+
 fn product(text: &str) -> Product {
     Product::parse(text).unwrap()
 }
