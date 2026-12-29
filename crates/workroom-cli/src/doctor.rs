@@ -1,5 +1,5 @@
 //! Read-only inspection. Hold an existing registry lock while classifying staging files.
-use crate::{Answer, CliError};
+use crate::{registry, Answer, CliError};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -145,7 +145,8 @@ impl Report {
 }
 
 pub fn run() -> Result<Answer, CliError> {
-    let registry = FsRegistry::for_home(&workroom_fs::here()?.home);
+    let place = workroom_fs::here()?;
+    let registry = registry(&place)?;
     let root = registry.root();
     let mut report = Report::default();
     let path = root.join(".registry.lock");

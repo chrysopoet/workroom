@@ -4,6 +4,8 @@ description = "Workspaces: the name and main directory of each project, and wher
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [dependencies]

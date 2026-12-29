@@ -562,3 +562,29 @@ fn a_lock_whose_holder_dies_no_longer_refuses() {
     child.wait().unwrap();
     room.delete("app").unwrap();
 }
+
+#[test]
+fn for_products_root_and_workroom_with_isolate_custom_roots() {
+    let scratch = Scratch::new("custom-root");
+    let home = scratch.dir("home");
+    let custom_products = scratch.dir("home/.custom-suite");
+    let inside_custom = scratch.dir("home/.custom-suite/tool-data");
+    let project = scratch.dir("home/projects/demo");
+
+    let place = workroom_fs::Place {
+        home: home.clone(),
+        real_home: home,
+        working_dir: project.clone(),
+    };
+    let registry = FsRegistry::for_products_root(custom_products.clone());
+    assert_eq!(registry.root(), custom_products.join("workspaces"));
+
+    let room = workroom_fs::workroom_with(&place, registry);
+    assert_eq!(
+        room.create("bad", &inside_custom, true),
+        Err(Error::RefusedDirectory(inside_custom))
+    );
+    let created = room.create("demo", &project, false).unwrap();
+    assert_eq!(created.folder, custom_products.join("workspaces/demo"));
+    assert!(created.folder.join("workroom").join(RECORD_FILE).is_file());
+}

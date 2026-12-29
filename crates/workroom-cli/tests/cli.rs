@@ -48,6 +48,7 @@ impl Machine {
             .current_dir(cwd)
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
+            .env_remove("WORKROOM_ROOT")
             .env_remove("WORKROOM_ASSUME_TERMINAL")
             .stdin(Stdio::null());
         command
@@ -113,6 +114,7 @@ sys.exit(code)
             .current_dir(cwd)
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
+            .env_remove("WORKROOM_ROOT")
             .output()
             .unwrap()
     }
@@ -962,4 +964,48 @@ fn the_schema_lists_every_error_code_and_matches_its_snapshot() {
             "no schema for {output}"
         );
     }
+}
+
+#[test]
+fn workroom_root_env_overrides_registry_and_rejects_relative_paths() {
+    let machine = Machine::new("root-env");
+    let custom_root = machine.base.join("custom-registry");
+
+    let created = machine
+        .command(&machine.project, &["--json", "init", "--name", "anvil"])
+        .env("WORKROOM_ROOT", &custom_root)
+        .output()
+        .unwrap();
+    assert!(created.status.success(), "{}", stderr(&created));
+    assert!(custom_root.join("anvil/workroom/workspace").is_file());
+    assert!(!machine.home.join(".chrysopoet/workspaces/anvil").exists());
+
+    let shown = machine
+        .command(&machine.project, &["--json", "show"])
+        .env("WORKROOM_ROOT", &custom_root)
+        .output()
+        .unwrap();
+    assert!(shown.status.success(), "{}", stderr(&shown));
+    let body: Json = serde_json::from_str(&stdout(&shown)).unwrap();
+    assert_eq!(body["name"], "anvil");
+
+    let doctor = machine
+        .command(&machine.project, &["--json", "doctor"])
+        .env("WORKROOM_ROOT", &custom_root)
+        .output()
+        .unwrap();
+    assert!(doctor.status.success(), "{}", stderr(&doctor));
+    let doc_body: Json = serde_json::from_str(&stdout(&doctor)).unwrap();
+    assert_eq!(doc_body["registrations"], 1);
+    assert_eq!(doc_body["count"], 0);
+
+    // Negative control: relative WORKROOM_ROOT is refused cleanly.
+    let bad = machine
+        .command(&machine.project, &["--json", "list"])
+        .env("WORKROOM_ROOT", "relative/registry")
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(1));
+    let err_body: Json = serde_json::from_str(&stderr(&bad)).unwrap();
+    assert_eq!(err_body["error"]["code"], "unusable");
 }

@@ -90,6 +90,7 @@ fn the_golden_path_of_the_main_readme_runs() {
         .current_dir(&project)
         .env("HOME", &home)
         .env("PATH", &path)
+        .env_remove("WORKROOM_ROOT")
         .stdin(Stdio::null())
         .output()
         .expect("run sh");
