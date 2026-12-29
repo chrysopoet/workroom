@@ -27,6 +27,9 @@ pub const RECORD_FILE: &str = "workspace";
 /// The file in a product's data directory that the product locks while it holds the workspace.
 pub const IN_USE_FILE: &str = "in-use";
 
+/// Environment variable that overrides the workspace registry root when set and non-empty.
+pub const ROOT_ENV: &str = "WORKROOM_ROOT";
+
 /// The folder of every product's data: `<home>/.chrysopoet`.
 pub fn products_root(home: &Path) -> PathBuf {
     home.join(".chrysopoet")
@@ -54,12 +57,40 @@ impl FsRegistry {
         }
     }
 
+    /// The workspaces kept below `<products_root>/workspaces`. No main directory may be in
+    /// `products_root`.
+    pub fn for_products_root(products_root: PathBuf) -> Self {
+        FsRegistry {
+            root: products_root.join("workspaces"),
+            products_root,
+        }
+    }
+
     /// The workspaces of a home directory, below [`data_root`]. No main directory may be in
     /// [`products_root`].
     pub fn for_home(home: &Path) -> Self {
-        FsRegistry {
-            root: data_root(home),
-            products_root: products_root(home),
+        Self::for_products_root(products_root(home))
+    }
+
+    /// The workspaces from [`ROOT_ENV`] when set and non-empty, otherwise [`Self::for_home`].
+    /// Refuses a relative or non-UTF-8 override path.
+    pub fn from_env_or_home(home: &Path) -> Result<Self, Error> {
+        match std::env::var_os(ROOT_ENV) {
+            Some(value) if !value.is_empty() => {
+                let root = PathBuf::from(value);
+                if !root.is_absolute() {
+                    return Err(Error::unusable(
+                        &root,
+                        &io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            format!("{ROOT_ENV} must be an absolute path"),
+                        ),
+                    ));
+                }
+                record_bytes(&root)?;
+                Ok(Self::new(root))
+            }
+            _ => Ok(Self::for_home(home)),
         }
     }
 
@@ -439,9 +470,10 @@ pub fn here() -> Result<Place, Error> {
 
 /// The workspaces of the home directory of `place`, on the file system.
 pub fn workroom(place: &Place) -> Workroom<FsRegistry, FsDirectories> {
-    Workroom::new(
-        FsRegistry::for_home(&place.home),
-        FsDirectories,
-        place.real_home.clone(),
-    )
+    workroom_with(place, FsRegistry::for_home(&place.home))
+}
+
+/// Composes `place` with an explicit file-system `registry`, for callers choosing their own root.
+pub fn workroom_with(place: &Place, registry: FsRegistry) -> Workroom<FsRegistry, FsDirectories> {
+    Workroom::new(registry, FsDirectories, place.real_home.clone())
 }

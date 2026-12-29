@@ -1,10 +1,10 @@
 //! Directory discovery, read-only inspection and opt-in initialization.
-use crate::{open, output, Answer, CliError};
+use crate::{open, output, registry, Answer, CliError};
 use serde_json::json;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use workroom::{Details, Directories, DirectoryState, Error, Registry};
-use workroom_fs::{FsDirectories, FsRegistry};
+use workroom_fs::FsDirectories;
 
 #[derive(clap::Args)]
 pub struct Listing {
@@ -39,7 +39,7 @@ fn ancestors<'a>(all: &'a [Details], dir: &Path) -> Vec<&'a str> {
 pub fn list(options: Listing) -> Result<Answer, CliError> {
     let (place, room) = open()?;
     let (mut entries, issues) = room.inspect()?;
-    let registry = FsRegistry::for_home(&place.home);
+    let registry = registry(&place)?;
     if options.tree {
         entries.sort_by(|a, b| a.workspace.dir.cmp(&b.workspace.dir));
     }

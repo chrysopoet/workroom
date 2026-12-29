@@ -253,10 +253,15 @@ fn interactive() -> bool {
 
 type Room = Workroom<FsRegistry, FsDirectories>;
 
-/// Where the program runs, and the workspaces of its home directory.
+/// The registry for `place`, honoring `WORKROOM_ROOT` when set.
+pub(crate) fn registry(place: &Place) -> Result<FsRegistry, CliError> {
+    Ok(FsRegistry::from_env_or_home(&place.home)?)
+}
+
+/// Where the program runs, and the workspaces of its configured registry root.
 fn open() -> Result<(Place, Room), CliError> {
     let place = workroom_fs::here()?;
-    let room = workroom_fs::workroom(&place);
+    let room = workroom_fs::workroom_with(&place, registry(&place)?);
     Ok((place, room))
 }
 

@@ -1,6 +1,6 @@
 # workroom
 
-Gives each project one workspace: one name that every product uses, and a folder where each product keeps its data for that project. It finds the workspace from any folder of the project, and lists, moves, renames and deletes it.
+Cross-tool project workspaces, per-product data directories and live-process holds. Gives each project one workspace name that every product shares, finds it from any subfolder, and lists, moves, renames and deletes it safely.
 
 Part of the [chrysopoet](https://github.com/chrysopoet) family.
 
@@ -16,7 +16,7 @@ Stage: incubating.
 
 ### How it works
 
-A workspace is a name and the main directory of a project, recorded in the user's data folder, with a folder beside the record for each product's data. A directory belongs to the workspace of the nearest main directory above it, and a directory inside another workspace needs an explicit choice. The rules are in [the core](crates/workroom/README.md), and the storage and its changes are in [the file-system adapter](crates/workroom-fs/README.md).
+A workspace is a name and the main directory of a project, recorded in the registry root (default `~/.chrysopoet/workspaces`, overridable via `WORKROOM_ROOT` or `FsRegistry::new` / `FsRegistry::for_products_root`), with a folder beside the record for each product's data. A directory belongs to the workspace of the nearest main directory above it, and a directory inside another workspace needs an explicit choice. The rules are in [the core](crates/workroom/README.md), and the storage and its changes are in [the file-system adapter](crates/workroom-fs/README.md).
 
 A product that works in a workspace holds it with a lock that the system releases when the product stops or dies. A rename or a delete is refused while any product holds the workspace. Use `Workroom::open` to obtain the workspace, product directory and hold together. Other languages can follow the [lock protocol](docs/holds.md). What a product keeps in its folder is its own: workroom never reads it. A product's use of the library is shown in [the consumer test](crates/workroom-consumer/README.md).
 
@@ -86,4 +86,4 @@ Workspace JSON now includes `state` (present, missing, inaccessible or unknown).
 
 ## License
 
-No license has been specified.
+Dual-licensed under MIT or Apache-2.0. See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).

@@ -4,6 +4,8 @@ description = "The workroom command: create, list, show, move, rename and delete
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [[bin]]
