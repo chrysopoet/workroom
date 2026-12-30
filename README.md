@@ -4,7 +4,7 @@ Cross-tool project workspaces, per-product data directories and live-process hol
 
 Part of the [chrysopoet](https://github.com/chrysopoet) family.
 
-Stage: incubating.
+Stage: public.
 
 ## Why workroom
 

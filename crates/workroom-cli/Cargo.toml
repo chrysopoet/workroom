@@ -15,9 +15,9 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
-workroom = { path = "../workroom" }
-workroom-fs = { path = "../workroom-fs" }
-workroom-prompt = { path = "../workroom-prompt" }
+workroom = { version = "0.1.0", path = "../workroom" }
+workroom-fs = { version = "0.1.0", path = "../workroom-fs" }
+workroom-prompt = { version = "0.1.0", path = "../workroom-prompt" }
 
 [dev-dependencies]
 jsonschema = "0.64"

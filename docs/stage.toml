@@ -4,3 +4,8 @@
 date = 2026-12-12
 stage = "incubating"
 note = "Incubating, as its ADR states."
+
+[[stage]]
+date = 2026-12-30
+stage = "public"
+note = "Public v0.1.0 release under MIT OR Apache-2.0."
