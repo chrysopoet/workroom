@@ -1,6 +1,0 @@
-area = "product"
-
-[[claim]]
-id = "c1"
-check = "test crates/workroom-fs/tests/fs.rs::compounder_workspace_evidence"
-text = "When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused."
