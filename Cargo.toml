@@ -15,7 +15,7 @@ edition = "2021"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/chrysopoet/workroom"
-publish = false
+publish = true
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }

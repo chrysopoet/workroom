@@ -9,4 +9,4 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-workroom = { path = "../workroom" }
+workroom = { version = "0.1.0", path = "../workroom" }

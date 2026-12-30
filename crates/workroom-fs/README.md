@@ -5,8 +5,9 @@ The file-system adapter of workroom. It implements the `Registry` and `Directori
 ## Use
 
 ```rust
-let place = workroom_fs::here()?;             // the home and working directories, as real paths
-let room = workroom_fs::workroom(&place);     // the workspaces of that home
+let place = workroom_fs::here()?;                                      // home and working directories, as real paths
+let room = workroom_fs::workroom(&place);                              // default registry under ~/.chrysopoet/workspaces
+let custom = workroom_fs::workroom_with(&place, FsRegistry::for_products_root(dir)); // custom root
 ```
 
 ## Layout
@@ -24,7 +25,7 @@ let room = workroom_fs::workroom(&place);     // the workspaces of that home
 - **A hold** is a shared lock on `in-use`, so several programs hold one workspace at once. A rename or a delete tries an exclusive lock on each product's `in-use`, and is refused when one is held. The system releases a lock when its holder stops or dies. Follow the [registry and product lock protocol](../../docs/holds.md) during acquisition.
 - **The folders are for their owner only** (mode 700) on systems that have such a mode.
 - **The home directory** is the user's home on every system, as the standard library finds it.
-- **The folder of the products' data** is `~/.chrysopoet`: no main directory is inside it. A registry made with `FsRegistry::new(root)` uses `root` for it.
+- **The folder of the products' data** defaults to `~/.chrysopoet`: no main directory is inside it. `FsRegistry::for_products_root(dir)` uses `dir` for product data and `dir/workspaces` for workspaces; `FsRegistry::new(root)` uses `root` directly; `FsRegistry::from_env_or_home(home)` honors `WORKROOM_ROOT` when set to an absolute path.
 
 ## Test
 

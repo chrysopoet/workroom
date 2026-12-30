@@ -7,7 +7,7 @@ Inspect a solution with `cr8ctl model show adr:ID`. Revise its Decision section 
 
 [Full plan](plan.toml) · Gate ticks show historical evidence.
 
-**incubating** · Incubating, as its ADR states.
+**public** · Public v0.1.0 release under MIT OR Apache-2.0.
 
 ## Goals
 
