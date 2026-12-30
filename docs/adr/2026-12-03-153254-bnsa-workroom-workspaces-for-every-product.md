@@ -1,4 +1,13 @@
-# ADR chrysopoet/workroom/bnsa: workroom: workspaces for every product
++++
+id = "chrysopoet/workroom/bnsa"
+area = "product"
+
+[[claim]]
+id = "c1"
+text = "When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused."
+check = "test crates/workroom-fs/tests/fs.rs::compounder_workspace_evidence"
++++
+# workroom: workspaces for every product
 
 ## Context
 
@@ -10,7 +19,7 @@ Almost every chrysopoet product stores output data in files, and that data is ke
 
 The decisions below were made with the user on 2026-12-03.
 
-## Decision
+## Current State
 
 **Stage:** incubating.
 
