@@ -1,6 +1,6 @@
-# Chrysopoet Workspace (`poet-workspace`)
+![workspace — Give every tool a place to put down roots.](docs/banner.png)
 
-<p align="center"><img src="docs/emblem.svg" alt="Chrysopoet Workspace emblem" width="96" /></p>
+# Chrysopoet Workspace (`poet-workspace`)
 
 Cross-tool project workspaces, per-product data directories and live-process holds. Gives each project one workspace name that every product shares, finds it from any subfolder, and lists, moves, renames and deletes it safely.
 
