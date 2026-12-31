@@ -1,0 +1,12 @@
+[package]
+name = "poet-workspace-testkit"
+description = "Test support for poet-workspace: an in-memory registry, fake directories, and the contract every registry passes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+poet-workspace = { version = "0.2.0", path = "../poet-workspace" }

@@ -1,20 +1,20 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/workroom",
-    "crates/workroom-fs",
-    "crates/workroom-testkit",
-    "crates/workroom-prompt",
-    "crates/workroom-consumer",
-    "crates/workroom-cli",
+    "crates/poet-workspace",
+    "crates/poet-workspace-fs",
+    "crates/poet-workspace-testkit",
+    "crates/poet-workspace-prompt",
+    "crates/poet-workspace-consumer",
+    "crates/poet-workspace-cli",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/chrysopoet/workroom"
+repository = "https://github.com/chrysopoet/workspace"
 publish = true
 
 [workspace.dependencies]

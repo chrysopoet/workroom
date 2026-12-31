@@ -1,0 +1,23 @@
+[package]
+name = "poet-workspace-cli"
+description = "The poet-workspace command: create, list, show, move, rename and delete workspaces."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "poet-workspace"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde_json.workspace = true
+poet-workspace = { version = "0.2.0", path = "../poet-workspace" }
+poet-workspace-fs = { version = "0.2.0", path = "../poet-workspace-fs" }
+poet-workspace-prompt = { version = "0.2.0", path = "../poet-workspace-prompt" }
+
+[dev-dependencies]
+jsonschema = "0.64"

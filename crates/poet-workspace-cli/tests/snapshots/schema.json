@@ -1,0 +1,966 @@
+{
+  "$defs": {
+    "error": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "description": "Stable. Scripts match this, never the message.",
+              "enum": [
+                "output",
+                "usage",
+                "prompt",
+                "no_terminal",
+                "no_home",
+                "no_workspace",
+                "no_such_workspace",
+                "name_taken",
+                "invalid_name",
+                "invalid_product",
+                "directory_taken",
+                "inside_workspace",
+                "no_such_directory",
+                "refused_directory",
+                "not_confirmed",
+                "in_use",
+                "cleanup_pending",
+                "unusable"
+              ]
+            },
+            "details": {
+              "additionalProperties": false,
+              "properties": {
+                "committed": {
+                  "type": "boolean"
+                },
+                "directory": {
+                  "type": "string"
+                },
+                "flag": {
+                  "type": "string"
+                },
+                "holder": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "suggestion": {
+                  "type": "string"
+                },
+                "usage": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "message": {
+              "description": "For people; its wording may change.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "details"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
+    "workspace": {
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "type": "boolean"
+        },
+        "dir": {
+          "description": "The real path of the main directory.",
+          "type": "string"
+        },
+        "exists": {
+          "description": "True only when the directory was confirmed present.",
+          "type": "boolean"
+        },
+        "folder": {
+          "description": "The workspace folder, which holds the data directory of each product.",
+          "type": "string"
+        },
+        "holder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The workspace name.",
+          "type": "string"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resolution": {
+          "additionalProperties": false,
+          "properties": {
+            "match": {
+              "enum": [
+                "exact",
+                "ancestor"
+              ]
+            },
+            "parent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "precedence": {
+              "type": "string"
+            },
+            "requested": {
+              "type": "string"
+            },
+            "resolved": {
+              "type": "string"
+            },
+            "selected": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "requested",
+            "resolved",
+            "selected",
+            "match",
+            "parent",
+            "precedence"
+          ],
+          "type": "object"
+        },
+        "state": {
+          "enum": [
+            "present",
+            "missing",
+            "inaccessible",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "dir",
+        "exists",
+        "state",
+        "folder"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "commands": {
+    "delete": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--dry-run",
+          "global": false,
+          "help": "Validate and describe the change without applying it",
+          "id": "dry_run",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": null,
+          "flag": "--expect",
+          "global": false,
+          "help": "Require the saved JSON dry run to match before committing",
+          "id": "expect",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The workspace to delete",
+          "id": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": false,
+          "flag": "--yes",
+          "global": false,
+          "help": "Do not ask for the name to be typed. Needed when there is no terminal to ask on",
+          "id": "yes",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": true,
+      "dry_run_output": "preview",
+      "effect": "Delete a workspace and every product's data in it. The main directory and its files are not touched. Refused while a product holds it",
+      "output": "delete",
+      "prompt": "Type the exact name unless --yes is supplied.",
+      "required_unattended": "--yes",
+      "writes": true
+    },
+    "doctor": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Inspect registry health without changing any files",
+      "output": "doctor",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
+    "ensure": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--dir",
+          "global": false,
+          "help": "Directory to own",
+          "id": "dir",
+          "required": true,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--exact",
+          "global": false,
+          "help": "Require this exact root. Refuse an existing ancestor instead of nesting",
+          "id": "exact",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Reuse an owner or register the project once, without prompting",
+      "output": "ensure",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": true
+    },
+    "init": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--name",
+          "global": false,
+          "help": "The workspace name. Without it, the suggestion is shown and you can type another name. Needed when there is no terminal to ask on",
+          "id": "name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": "nearest .git ancestor or current directory",
+          "flag": "--dir",
+          "global": false,
+          "help": "The main directory. Without it, on a terminal, the proposed one is asked about when it is not this directory; with no terminal, the proposed one is used",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--nested",
+          "global": false,
+          "help": "Allow a directory that is inside another workspace",
+          "id": "nested",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Create the workspace for this directory, with a unique name. The proposed main directory is the nearest directory upwards with a .git, or this directory when there is none; the suggested name is the main directory's, made unique. On a terminal, each one not given is asked, with the proposal as its default",
+      "output": "init",
+      "prompt": "Confirm proposed directory when different, then supply a name. Enter accepts defaults. EOF cancels.",
+      "required_unattended": "--name",
+      "writes": true
+    },
+    "list": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--missing",
+          "global": false,
+          "help": "Only confirmed missing directories",
+          "id": "missing",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--in-use",
+          "global": false,
+          "help": "Only workspaces with a holder. Checks product locks",
+          "id": "in_use",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--names",
+          "global": false,
+          "help": "Print names only in text",
+          "id": "names",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--long",
+          "global": false,
+          "help": "Include data folders and holders. Checks product locks",
+          "id": "long",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--tree",
+          "global": false,
+          "help": "Sort by main directory and indent nested workspaces",
+          "id": "tree",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "List every workspace, with its main directory. A directory that no longer exists is marked",
+      "output": "list",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
+    "move": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--dry-run",
+          "global": false,
+          "help": "Validate and describe the change without applying it",
+          "id": "dry_run",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": null,
+          "flag": "--expect",
+          "global": false,
+          "help": "Require the saved JSON dry run to match before committing",
+          "id": "expect",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The workspace to move",
+          "id": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": "nearest .git ancestor or current directory",
+          "flag": "--dir",
+          "global": false,
+          "help": "The new main directory. By default, the one `init` would find from here",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--nested",
+          "global": false,
+          "help": "Allow a directory that is inside another workspace",
+          "id": "nested",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": true,
+      "dry_run_output": "preview",
+      "effect": "Point a workspace at another main directory, keeping its name and every product's data",
+      "output": "move",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": true
+    },
+    "propose": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--dir",
+          "global": false,
+          "help": "Directory to inspect, defaulting to the current directory",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Show ownership or a first-use command without creating anything",
+      "output": "propose",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
+    "rename": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--dry-run",
+          "global": false,
+          "help": "Validate and describe the change without applying it",
+          "id": "dry_run",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": null,
+          "flag": "--expect",
+          "global": false,
+          "help": "Require the saved JSON dry run to match before committing",
+          "id": "expect",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The workspace's current name",
+          "id": "old",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": null,
+          "flag": null,
+          "global": false,
+          "help": "The new name",
+          "id": "new",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": true,
+      "dry_run_output": "preview",
+      "effect": "Rename a workspace, with every product's data. Refused while a product holds it",
+      "output": "rename",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": true
+    },
+    "schema": {
+      "arguments": [
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Print the JSON Schema of every --json output, with every error code. Always JSON, so a script or a model can read the interface from the program itself",
+      "output": "document",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    },
+    "show": {
+      "arguments": [
+        {
+          "default": null,
+          "flag": "--dir",
+          "global": false,
+          "help": "Look up this directory instead of the current one",
+          "id": "dir",
+          "required": false,
+          "type": "path"
+        },
+        {
+          "default": false,
+          "flag": "--explain",
+          "global": false,
+          "help": "Show path resolution and nearest ancestor precedence",
+          "id": "explain",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": "nearest owning workspace",
+          "flag": null,
+          "global": false,
+          "help": "The workspace to show, instead of this directory's",
+          "id": "name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "global": true,
+          "help": "Print the result, or the error, as JSON",
+          "id": "json",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "default": false,
+          "flag": "--non-interactive",
+          "global": true,
+          "help": "Never prompt, even on a terminal. Supply --name for init and --yes for delete",
+          "id": "non_interactive",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "dry_run": false,
+      "dry_run_output": null,
+      "effect": "Show one workspace: by default, the one this directory belongs to",
+      "output": "show",
+      "prompt": null,
+      "required_unattended": null,
+      "writes": false
+    }
+  },
+  "description": "Every --json output of poet-workspace. Each output schema lives under outputs; its definitions are in $defs. Terminal answers are plain text. No structured stdin is accepted.",
+  "errors": {
+    "schema": "error",
+    "stream": "stderr"
+  },
+  "exits": {
+    "0": "success",
+    "1": "I/O or environment failure",
+    "141": "closed stdout",
+    "2": "usage or refusal"
+  },
+  "input": {},
+  "interaction": "Prompts require terminal stdin and stderr and are disabled by --non-interactive. JSON controls output only.",
+  "interface_version": 2,
+  "outputs": {
+    "delete": {
+      "$ref": "#/$defs/workspace"
+    },
+    "doctor": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "findings": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "path",
+              "action"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "registrations": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count",
+        "registrations",
+        "findings"
+      ],
+      "type": "object"
+    },
+    "ensure": {
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "type": "boolean"
+        },
+        "workspace": {
+          "$ref": "#/$defs/workspace"
+        }
+      },
+      "required": [
+        "created",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "error": {
+      "$ref": "#/$defs/error"
+    },
+    "init": {
+      "$ref": "#/$defs/workspace"
+    },
+    "list": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "issues": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "path",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/workspace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "workspaces"
+      ],
+      "type": "object"
+    },
+    "move": {
+      "$ref": "#/$defs/workspace"
+    },
+    "preview": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "new_folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "new_root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation": {
+          "enum": [
+            "move",
+            "rename",
+            "delete"
+          ]
+        },
+        "products": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "record": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "root",
+        "folder",
+        "new_name",
+        "new_root",
+        "new_folder",
+        "operation",
+        "record",
+        "products",
+        "effect"
+      ],
+      "type": "object"
+    },
+    "propose": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dir": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "git",
+            "directory",
+            "registered"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "dir",
+        "reason",
+        "command"
+      ],
+      "type": "object"
+    },
+    "rename": {
+      "additionalProperties": false,
+      "properties": {
+        "old": {
+          "type": "string"
+        },
+        "workspace": {
+          "$ref": "#/$defs/workspace"
+        }
+      },
+      "required": [
+        "old",
+        "workspace"
+      ],
+      "type": "object"
+    },
+    "show": {
+      "$ref": "#/$defs/workspace"
+    }
+  },
+  "product_version": "0.2.0",
+  "title": "poet-workspace JSON interface"
+}

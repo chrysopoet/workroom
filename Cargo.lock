@@ -1038,6 +1038,57 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "poet-workspace"
+version = "0.2.0"
+dependencies = [
+ "poet-workspace-testkit",
+]
+
+[[package]]
+name = "poet-workspace-cli"
+version = "0.2.0"
+dependencies = [
+ "clap",
+ "jsonschema",
+ "poet-workspace",
+ "poet-workspace-fs",
+ "poet-workspace-prompt",
+ "serde_json",
+]
+
+[[package]]
+name = "poet-workspace-consumer"
+version = "0.2.0"
+dependencies = [
+ "poet-workspace",
+ "poet-workspace-fs",
+]
+
+[[package]]
+name = "poet-workspace-fs"
+version = "0.2.0"
+dependencies = [
+ "poet-workspace",
+ "poet-workspace-testkit",
+ "sha2",
+]
+
+[[package]]
+name = "poet-workspace-prompt"
+version = "0.2.0"
+dependencies = [
+ "poet-workspace",
+ "poet-workspace-testkit",
+]
+
+[[package]]
+name = "poet-workspace-testkit"
+version = "0.2.0"
+dependencies = [
+ "poet-workspace",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1967,57 +2018,6 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
-
-[[package]]
-name = "workroom"
-version = "0.1.0"
-dependencies = [
- "workroom-testkit",
-]
-
-[[package]]
-name = "workroom-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "jsonschema",
- "serde_json",
- "workroom",
- "workroom-fs",
- "workroom-prompt",
-]
-
-[[package]]
-name = "workroom-consumer"
-version = "0.1.0"
-dependencies = [
- "workroom",
- "workroom-fs",
-]
-
-[[package]]
-name = "workroom-fs"
-version = "0.1.0"
-dependencies = [
- "sha2",
- "workroom",
- "workroom-testkit",
-]
-
-[[package]]
-name = "workroom-prompt"
-version = "0.1.0"
-dependencies = [
- "workroom",
- "workroom-testkit",
-]
-
-[[package]]
-name = "workroom-testkit"
-version = "0.1.0"
-dependencies = [
- "workroom",
-]
 
 [[package]]
 name = "writeable"

@@ -1,0 +1,15 @@
+[package]
+name = "poet-workspace-consumer"
+description = "A stand-in for a product that depends on poet-workspace. Its tests use the library crates, never the command, to prove that they are enough."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+poet-workspace = { path = "../poet-workspace" }
+poet-workspace-fs = { path = "../poet-workspace-fs" }
