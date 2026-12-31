@@ -1,5 +1,5 @@
 date = "2026-12-26"
 rev = "b54e0d0269318ab29f22c5cfdbfa51cbf9d76b22"
-claim = "chrysopoet/workroom/bnsa/c1"
+claim = "chrysopoet/workroom/workspaces/c1"
 check = "test crates/workroom-fs/tests/fs.rs::compounder_workspace_evidence"
 status = "pass"
