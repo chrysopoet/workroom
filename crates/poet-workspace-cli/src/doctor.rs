@@ -5,17 +5,27 @@ use poet_workspace_fs::FsRegistry;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
+    fmt::Write as _,
     fs::{self, File, TryLockError},
     io,
     path::Path,
 };
 
+struct Finding {
+    code: &'static str,
+    path: String,
+    action: String,
+}
+
 #[derive(Default)]
-struct Report(Vec<Value>);
+struct Report(Vec<Finding>);
 impl Report {
-    fn add(&mut self, code: &str, path: &Path, action: &str) {
-        self.0
-            .push(json!({"code":code,"path":path.display().to_string(),"action":action}));
+    fn add(&mut self, code: &'static str, path: &Path, action: &str) {
+        self.0.push(Finding {
+            code,
+            path: path.display().to_string(),
+            action: action.to_string(),
+        });
     }
     fn mode(&mut self, path: &Path) {
         #[cfg(unix)]
@@ -35,14 +45,19 @@ impl Report {
         let _ = path;
     }
     fn finish(mut self, count: usize) -> Answer {
-        self.0.sort_by_key(|v| v["path"].to_string());
+        self.0.sort_by(|a, b| a.path.cmp(&b.path));
         let mut text = format!("{count} registrations, {} findings\n", self.0.len());
-        for v in &self.0 {
-            text.push_str(&format!("{} {} {}\n", v["code"], v["path"], v["action"]));
+        for finding in &self.0 {
+            let _ = writeln!(text, "{} {} {}", finding.code, finding.path, finding.action);
         }
+        let findings: Vec<Value> = self
+            .0
+            .into_iter()
+            .map(|f| json!({"code": f.code, "path": f.path, "action": f.action}))
+            .collect();
         Answer {
             text,
-            json: json!({"registrations":count,"count":self.0.len(),"findings":self.0}),
+            json: json!({"registrations": count, "count": findings.len(), "findings": findings}),
         }
     }
     fn scan(&mut self, registry: &FsRegistry) -> Result<usize, Error> {

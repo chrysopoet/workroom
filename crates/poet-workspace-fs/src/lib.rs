@@ -32,8 +32,25 @@ pub const IN_USE_FILE: &str = "in-use";
 /// Environment variable that overrides the workspace registry root when set and non-empty.
 pub const ROOT_ENV: &str = "POET_WORKSPACE_ROOT";
 
-/// Legacy environment variable consulted when [`ROOT_ENV`] is unset or empty.
-pub const LEGACY_ROOT_ENV: &str = "WORKROOM_ROOT";
+/// Sorted top-level product directory names inside a workspace `folder` (excluding
+/// [`RECORD_FOLDER`]).
+pub fn product_folders(folder: &Path) -> Result<Vec<String>, Error> {
+    let fail = |e: io::Error| Error::unusable(folder, &e);
+    let mut products = Vec::new();
+    for entry in fs::read_dir(folder).map_err(fail)? {
+        let entry = entry.map_err(fail)?;
+        if entry.file_name() != RECORD_FOLDER && entry.file_type().map_err(fail)?.is_dir() {
+            products.push(
+                entry
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| fail(io::Error::other("non-UTF-8 product name")))?,
+            );
+        }
+    }
+    products.sort();
+    Ok(products)
+}
 
 /// The folder of every product's data: `<home>/.chrysopoet`.
 pub fn products_root(home: &Path) -> PathBuf {
@@ -77,32 +94,25 @@ impl FsRegistry {
         Self::for_products_root(products_root(home))
     }
 
-    /// The workspaces from [`ROOT_ENV`] (or [`LEGACY_ROOT_ENV`] when [`ROOT_ENV`] is unset or
-    /// empty), otherwise [`Self::for_home`]. Refuses a relative or non-UTF-8 override path.
+    /// The workspaces from [`ROOT_ENV`] when set and non-empty, otherwise [`Self::for_home`].
+    /// Refuses a relative or non-UTF-8 override path.
     pub fn from_env_or_home(home: &Path) -> Result<Self, Error> {
-        let env_root = match std::env::var_os(ROOT_ENV) {
-            Some(value) if !value.is_empty() => Some((ROOT_ENV, value)),
-            _ => match std::env::var_os(LEGACY_ROOT_ENV) {
-                Some(value) if !value.is_empty() => Some((LEGACY_ROOT_ENV, value)),
-                _ => None,
-            },
-        };
-        match env_root {
-            Some((var, value)) => {
+        match std::env::var_os(ROOT_ENV) {
+            Some(value) if !value.is_empty() => {
                 let root = PathBuf::from(value);
                 if !root.is_absolute() {
                     return Err(Error::unusable(
                         &root,
                         &io::Error::new(
                             io::ErrorKind::InvalidInput,
-                            format!("{var} must be an absolute path"),
+                            format!("{ROOT_ENV} must be an absolute path"),
                         ),
                     ));
                 }
                 record_bytes(&root)?;
                 Ok(Self::new(root))
             }
-            None => Ok(Self::for_home(home)),
+            _ => Ok(Self::for_home(home)),
         }
     }
 
@@ -284,20 +294,14 @@ impl Registry for FsRegistry {
 
     fn find_holder(&self, name: &Name) -> Result<Option<String>, Error> {
         let folder = self.locate_folder(name);
-        let listing = match fs::read_dir(&folder) {
-            Ok(listing) => listing,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(Error::unusable(&folder, &error)),
+        let products = match product_folders(&folder) {
+            Ok(products) => products,
+            Err(Error::Unusable {
+                kind: io::ErrorKind::NotFound,
+                ..
+            }) => return Ok(None),
+            Err(error) => return Err(error),
         };
-        let mut products: Vec<String> = Vec::new();
-        for item in listing {
-            let item = item.map_err(|e| Error::unusable(&folder, &e))?;
-            let product = item.file_name().to_string_lossy().into_owned();
-            if product != RECORD_FOLDER && item.path().is_dir() {
-                products.push(product);
-            }
-        }
-        products.sort();
         for product in products {
             let path = folder.join(&product).join(IN_USE_FILE);
             let file = match OpenOptions::new().write(true).open(&path) {
