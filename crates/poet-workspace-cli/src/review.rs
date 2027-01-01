@@ -3,6 +3,7 @@ use crate::{output, Answer, CliError, Room};
 use poet_workspace::{Change, Error, Renamed, Review};
 use serde_json::{json, Value};
 use std::{
+    fmt::Write as _,
     fs,
     io::{self, Write},
     path::PathBuf,
@@ -18,7 +19,65 @@ pub struct Options {
     expect: Option<PathBuf>,
 }
 
-fn describe(review: &Review, change: Change<'_>) -> Result<Value, Error> {
+#[derive(PartialEq, Eq)]
+struct Preview {
+    operation: &'static str,
+    effect: &'static str,
+    record: String,
+    products: Vec<String>,
+    name: String,
+    root: PathBuf,
+    folder: PathBuf,
+    new_name: Option<String>,
+    new_root: Option<PathBuf>,
+    new_folder: Option<PathBuf>,
+}
+
+impl Preview {
+    fn to_json(&self) -> Value {
+        json!({
+            "operation": self.operation,
+            "effect": self.effect,
+            "record": self.record,
+            "products": self.products,
+            "name": self.name,
+            "root": self.root,
+            "folder": self.folder,
+            "new_name": self.new_name,
+            "new_root": self.new_root,
+            "new_folder": self.new_folder,
+        })
+    }
+
+    fn to_text(&self) -> String {
+        let products = if self.products.is_empty() {
+            "none".to_string()
+        } else {
+            self.products.join(", ")
+        };
+        let mut text = format!(
+            "{} {}\n{}\nProject files kept at {}\nData folder: {}\nProducts: {products}\n",
+            self.operation,
+            self.name,
+            self.effect,
+            self.root.display(),
+            self.folder.display(),
+        );
+        if let (Some(new_name), Some(new_root), Some(new_folder)) =
+            (&self.new_name, &self.new_root, &self.new_folder)
+        {
+            let _ = write!(
+                text,
+                "Proposed name: {new_name}\nProposed root: {}\nProposed data folder: {}\n",
+                new_root.display(),
+                new_folder.display(),
+            );
+        }
+        text
+    }
+}
+
+fn describe(review: &Review, change: Change<'_>) -> Result<Preview, Error> {
     let before = &review.before;
     let folder = &before.folder;
     let record = folder
@@ -31,22 +90,7 @@ fn describe(review: &Review, change: Change<'_>) -> Result<Value, Error> {
         use std::os::unix::fs::MetadataExt;
         format!("{stamp}/{}/{}", meta.dev(), meta.ino())
     };
-    let mut products = vec![];
-    let fail = |e: io::Error| Error::unusable(folder, &e);
-    for entry in fs::read_dir(folder).map_err(fail)? {
-        let entry = entry.map_err(fail)?;
-        if entry.file_name() != poet_workspace::RECORD_FOLDER
-            && entry.file_type().map_err(fail)?.is_dir()
-        {
-            products.push(
-                entry
-                    .file_name()
-                    .into_string()
-                    .map_err(|_| fail(io::Error::other("non-UTF-8 product name")))?,
-            );
-        }
-    }
-    products.sort();
+    let products = poet_workspace_fs::product_folders(folder)?;
     let (operation, effect) = match change {
         Change::Move(..) => (
             "move",
@@ -58,13 +102,18 @@ fn describe(review: &Review, change: Change<'_>) -> Result<Value, Error> {
             "Remove the entire data folder. Preserve project files.",
         ),
     };
-    Ok(
-        json!({"operation":operation,"effect":effect,"record":stamp,"products":products,
-        "name":before.workspace.name.as_str(),"root":before.workspace.dir,"folder":folder,
-        "new_name":review.after.as_ref().map(|d|d.workspace.name.as_str()),
-        "new_root":review.after.as_ref().map(|d|&d.workspace.dir),
-        "new_folder":review.after.as_ref().map(|d|&d.folder)}),
-    )
+    Ok(Preview {
+        operation,
+        effect,
+        record: stamp,
+        products,
+        name: before.workspace.name.to_string(),
+        root: before.workspace.dir.clone(),
+        folder: folder.clone(),
+        new_name: review.after.as_ref().map(|d| d.workspace.name.to_string()),
+        new_root: review.after.as_ref().map(|d| d.workspace.dir.clone()),
+        new_folder: review.after.as_ref().map(|d| d.folder.clone()),
+    })
 }
 
 pub fn run(
@@ -76,24 +125,9 @@ pub fn run(
     prompt: bool,
 ) -> Result<Answer, CliError> {
     let review = room.preview(name, change)?;
-    let json = describe(&review, change)?;
-    let text = format!(
-        "{} {}\n{}\nProject files kept at {}\nData folder: {}\nProducts: {}\n",
-        json["operation"].as_str().unwrap_or_default(),
-        json["name"],
-        json["effect"].as_str().unwrap_or_default(),
-        json["root"],
-        json["folder"],
-        json["products"]
-    );
-    let text = if review.after.is_some() {
-        format!(
-            "{text}Proposed name: {}\nProposed root: {}\nProposed data folder: {}\n",
-            json["new_name"], json["new_root"], json["new_folder"]
-        )
-    } else {
-        text
-    };
+    let preview = describe(&review, change)?;
+    let json = preview.to_json();
+    let text = preview.to_text();
     if options.dry_run {
         return Ok(Answer { text, json });
     }
@@ -122,7 +156,7 @@ pub fn run(
     }
     let mut changed = false;
     let result = room.apply(name, change, |current| {
-        if describe(current, change)? != json {
+        if describe(current, change)? != preview {
             changed = true;
             return Err(Error::NotConfirmed(current.before.workspace.name.clone()));
         }

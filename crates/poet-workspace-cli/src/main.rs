@@ -35,6 +35,7 @@ product keeps its data for it. Run these in the project's directory.
   poet-workspace show                            the workspace this directory belongs to
   poet-workspace list                            every workspace
 
+Set POET_WORKSPACE_ROOT to an absolute path to override the default registry root.
 `poet-workspace schema` prints the JSON of every --json output, and every error code.";
 
 #[derive(Parser)]
@@ -132,7 +133,7 @@ enum Command {
         /// The workspace to delete.
         name: String,
         /// Do not ask for the name to be typed. Needed when there is no terminal to ask on.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "dry_run")]
         yes: bool,
     },
     /// Inspect registry health without changing any files.
@@ -253,7 +254,7 @@ fn interactive() -> bool {
 
 type Room = Workroom<FsRegistry, FsDirectories>;
 
-/// The registry for `place`, honoring `POET_WORKSPACE_ROOT` (with fallback to `WORKROOM_ROOT`).
+/// The registry for `place`, honoring `POET_WORKSPACE_ROOT`.
 pub(crate) fn registry(place: &Place) -> Result<FsRegistry, CliError> {
     Ok(FsRegistry::from_env_or_home(&place.home)?)
 }

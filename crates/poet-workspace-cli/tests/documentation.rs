@@ -92,7 +92,6 @@ fn the_golden_path_of_the_main_readme_runs() {
         .env("HOME", &home)
         .env("PATH", &path)
         .env_remove("POET_WORKSPACE_ROOT")
-        .env_remove("WORKROOM_ROOT")
         .stdin(Stdio::null())
         .output()
         .expect("run sh");

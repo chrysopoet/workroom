@@ -51,7 +51,6 @@ impl Machine {
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
             .env_remove("POET_WORKSPACE_ROOT")
-            .env_remove("WORKROOM_ROOT")
             .env_remove("WORKROOM_ASSUME_TERMINAL")
             .stdin(Stdio::null());
         command
@@ -118,7 +117,6 @@ sys.exit(code)
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
             .env_remove("POET_WORKSPACE_ROOT")
-            .env_remove("WORKROOM_ROOT")
             .output()
             .unwrap()
     }
@@ -668,17 +666,47 @@ fn review_binds_all_changes_and_preserves_a_replacement() {
     assert!(m.run(&["init", "--name", "app"]).status.success());
     let folder = m.registry().root().join("app");
     fs::create_dir(folder.join("bench")).unwrap();
+    assert_eq!(
+        json_error(
+            &m.run(&["delete", "app", "--yes", "--dry-run", "--json"]),
+            2
+        ),
+        "usage"
+    );
     for args in [
         vec!["move", "app", "--dir", target],
         vec!["rename", "app", "new"],
-        vec!["delete", "new", "--yes"],
+        vec!["delete", "new"],
     ] {
+        let mut dry_text = args.clone();
+        dry_text.push("--dry-run");
+        let plain = m.run(&dry_text);
+        assert!(plain.status.success(), "{}", stderr(&plain));
+        let rendered = stdout(&plain);
+        assert!(
+            !rendered.contains('"') && !rendered.contains('['),
+            "plain text dry-run emitted JSON syntax:\n{rendered}"
+        );
+        assert!(
+            rendered.contains("Products: bench\n"),
+            "plain text dry-run missing clean product list:\n{rendered}"
+        );
+        if args[0] != "delete" {
+            assert!(
+                rendered.contains("Proposed name: "),
+                "plain text dry-run missing proposed target:\n{rendered}"
+            );
+        }
+
         let mut dry = args.clone();
         dry.extend(["--dry-run", "--json"]);
         let preview = json_ok(&m.run(&dry), "preview");
         assert_eq!(preview["products"][0], "bench");
         fs::write(&file, preview.to_string()).unwrap();
         let mut apply = args.clone();
+        if args[0] == "delete" {
+            apply.push("--yes");
+        }
         apply.extend(["--expect", path, "--json"]);
         if args[0] == "delete" {
             assert!(m.run(&["delete", "new", "--yes"]).status.success());
@@ -686,6 +714,13 @@ fn review_binds_all_changes_and_preserves_a_replacement() {
                 .run(&["init", "--name", "new", "--dir", target])
                 .status
                 .success());
+            let empty_plain = m.run(&["delete", "new", "--dry-run"]);
+            assert!(empty_plain.status.success(), "{}", stderr(&empty_plain));
+            assert!(
+                stdout(&empty_plain).contains("Products: none\n"),
+                "{}",
+                stdout(&empty_plain)
+            );
             fs::create_dir(m.registry().root().join("new/bench")).unwrap();
             assert_eq!(json_error(&m.run(&apply), 2), "usage");
             assert!(m.run(&["show", "new"]).status.success());
@@ -702,6 +737,13 @@ fn inspection_preserves_staging_and_identifies_an_active_writer() {
     let root = registry.root();
     let doctor = || json_ok(&m.run(&["doctor", "--json"]), "doctor");
     assert_eq!(doctor()["findings"][0]["code"], "absent");
+    let plain_doctor = m.run(&["doctor"]);
+    assert!(plain_doctor.status.success(), "{}", stderr(&plain_doctor));
+    let plain_doctor_out = stdout(&plain_doctor);
+    assert!(
+        plain_doctor_out.contains("\nabsent ") && !plain_doctor_out.contains('"'),
+        "plain text doctor emitted JSON quotes:\n{plain_doctor_out}"
+    );
     assert!(!root.exists());
     assert!(m.run(&["init", "--name", "app"]).status.success());
     let pending = root.join(".deleting-app-1-0");
@@ -971,26 +1013,22 @@ fn the_schema_lists_every_error_code_and_matches_its_snapshot() {
 }
 
 #[test]
-fn poet_workspace_root_and_workroom_root_env_override_registry_and_reject_relative_paths() {
+fn poet_workspace_root_env_overrides_registry_and_rejects_relative_paths() {
     let machine = Machine::new("root-env");
-    let primary_root = machine.base.join("primary-registry");
-    let legacy_root = machine.base.join("legacy-registry");
+    let custom_root = machine.base.join("custom-registry");
 
-    // Primary POET_WORKSPACE_ROOT takes precedence even when WORKROOM_ROOT is also set.
     let created = machine
         .command(&machine.project, &["--json", "init", "--name", "anvil"])
-        .env("POET_WORKSPACE_ROOT", &primary_root)
-        .env("WORKROOM_ROOT", &legacy_root)
+        .env("POET_WORKSPACE_ROOT", &custom_root)
         .output()
         .unwrap();
     assert!(created.status.success(), "{}", stderr(&created));
-    assert!(primary_root.join("anvil/workroom/workspace").is_file());
-    assert!(!legacy_root.join("anvil").exists());
+    assert!(custom_root.join("anvil/workroom/workspace").is_file());
     assert!(!machine.home.join(".chrysopoet/workspaces/anvil").exists());
 
     let shown = machine
         .command(&machine.project, &["--json", "show"])
-        .env("POET_WORKSPACE_ROOT", &primary_root)
+        .env("POET_WORKSPACE_ROOT", &custom_root)
         .output()
         .unwrap();
     assert!(shown.status.success(), "{}", stderr(&shown));
@@ -999,7 +1037,7 @@ fn poet_workspace_root_and_workroom_root_env_override_registry_and_reject_relati
 
     let doctor = machine
         .command(&machine.project, &["--json", "doctor"])
-        .env("POET_WORKSPACE_ROOT", &primary_root)
+        .env("POET_WORKSPACE_ROOT", &custom_root)
         .output()
         .unwrap();
     assert!(doctor.status.success(), "{}", stderr(&doctor));
@@ -1007,37 +1045,13 @@ fn poet_workspace_root_and_workroom_root_env_override_registry_and_reject_relati
     assert_eq!(doc_body["registrations"], 1);
     assert_eq!(doc_body["count"], 0);
 
-    // Backwards-compatible fallback to WORKROOM_ROOT when POET_WORKSPACE_ROOT is unset.
-    let legacy_created = machine
-        .command(&machine.project, &["--json", "init", "--name", "legacy"])
-        .env("WORKROOM_ROOT", &legacy_root)
+    // Negative control: relative POET_WORKSPACE_ROOT is refused cleanly.
+    let bad = machine
+        .command(&machine.project, &["--json", "list"])
+        .env("POET_WORKSPACE_ROOT", "relative/registry")
         .output()
         .unwrap();
-    assert!(
-        legacy_created.status.success(),
-        "{}",
-        stderr(&legacy_created)
-    );
-    assert!(legacy_root.join("legacy/workroom/workspace").is_file());
-
-    let legacy_shown = machine
-        .command(&machine.project, &["--json", "show"])
-        .env("WORKROOM_ROOT", &legacy_root)
-        .output()
-        .unwrap();
-    assert!(legacy_shown.status.success(), "{}", stderr(&legacy_shown));
-    let legacy_body: Json = serde_json::from_str(&stdout(&legacy_shown)).unwrap();
-    assert_eq!(legacy_body["name"], "legacy");
-
-    // Negative control: relative POET_WORKSPACE_ROOT and WORKROOM_ROOT are refused cleanly.
-    for var in ["POET_WORKSPACE_ROOT", "WORKROOM_ROOT"] {
-        let bad = machine
-            .command(&machine.project, &["--json", "list"])
-            .env(var, "relative/registry")
-            .output()
-            .unwrap();
-        assert_eq!(bad.status.code(), Some(1), "{var}");
-        let err_body: Json = serde_json::from_str(&stderr(&bad)).unwrap();
-        assert_eq!(err_body["error"]["code"], "unusable", "{var}");
-    }
+    assert_eq!(bad.status.code(), Some(1));
+    let err_body: Json = serde_json::from_str(&stderr(&bad)).unwrap();
+    assert_eq!(err_body["error"]["code"], "unusable");
 }
