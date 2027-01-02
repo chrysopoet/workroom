@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use poet_workspace::{Error, Name, Product, Registry, Workroom};
+use poet_workspace::{Error, Name, Product, Registry, Workspaces};
 use poet_workspace_fs::{FsDirectories, FsRegistry, IN_USE_FILE, RECORD_FILE};
 use poet_workspace_testkit::registry_contract;
 
@@ -33,8 +33,8 @@ impl Scratch {
         dir
     }
 
-    fn room(&self) -> Workroom<FsRegistry, FsDirectories> {
-        Workroom::new(self.registry(), FsDirectories, self.0.join("home"))
+    fn workspaces(&self) -> Workspaces<FsRegistry, FsDirectories> {
+        Workspaces::new(self.registry(), FsDirectories, self.0.join("home"))
     }
 
     fn registry(&self) -> FsRegistry {
@@ -61,7 +61,7 @@ fn compounder_workspace_evidence() {
         let root = scratch.dir(label);
         fs::create_dir(root.join("src")).unwrap();
         fs::write(root.join(relative), label).unwrap();
-        scratch.room().create(label, &root, false).unwrap();
+        scratch.workspaces().create(label, &root, false).unwrap();
     }
     let first = name("first");
     let second = name("second");
@@ -84,7 +84,7 @@ fn compounder_workspace_evidence() {
         .evidence(&first, &scratch.0.join("second/src/input"))
         .is_err());
     scratch
-        .room()
+        .workspaces()
         .create("inner", &scratch.dir("first/src"), true)
         .unwrap();
     assert!(registry.read_evidence(&first, &a).is_err());
@@ -93,7 +93,7 @@ fn compounder_workspace_evidence() {
 #[test]
 fn session_survives_rename_but_never_replacement() {
     let scratch = Scratch::new("session");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     let root = scratch.dir("project");
     fs::write(root.join("input"), "original").unwrap();
     room.create("old", &root, false).unwrap();
@@ -120,14 +120,14 @@ fn session_survives_rename_but_never_replacement() {
 #[test]
 fn local_bundle_requires_the_original_layers_assets_and_workspace() {
     let scratch = Scratch::new("local");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     let registry = scratch.registry();
     let owner = name("owner");
     let input = Path::new("input");
     let setup = |scratch: &Scratch| {
         let root = scratch.dir("project");
         fs::write(root.join(input), b"private").unwrap();
-        scratch.room().create("owner", &root, false).unwrap();
+        scratch.workspaces().create("owner", &root, false).unwrap();
         [scratch.registry().evidence(&owner, input).unwrap()]
     };
     let layers = setup(&scratch);
@@ -191,7 +191,7 @@ fn portable_replay_uses_only_fresh_destination_access() {
         let root = scratch.dir(label);
         fs::write(root.join("layer"), "synthetic").unwrap();
         fs::write(root.join("credentials"), "never export").unwrap();
-        scratch.room().create(label, &root, false).unwrap();
+        scratch.workspaces().create(label, &root, false).unwrap();
         scratch
             .registry()
             .evidence(&name(label), Path::new("layer"))
@@ -231,7 +231,10 @@ fn portable_replay_uses_only_fresh_destination_access() {
     assert!(reopen(&wire, &renewed, asset));
     let moved = target.dir("moved");
     fs::write(moved.join("layer"), "synthetic").unwrap();
-    target.room().move_to("destination", &moved, false).unwrap();
+    target
+        .workspaces()
+        .move_to("destination", &moved, false)
+        .unwrap();
     assert!(!reopen(&wire, &renewed, asset));
 }
 
@@ -266,10 +269,13 @@ fn the_file_system_registry_keeps_the_contract() {
 fn a_workspace_is_one_folder_with_its_record() {
     let scratch = Scratch::new("layout");
     let project = scratch.dir("project");
-    let created = scratch.room().create("anvil", &project, false).unwrap();
+    let created = scratch
+        .workspaces()
+        .create("anvil", &project, false)
+        .unwrap();
     assert_eq!(created.folder, scratch.0.join("root/anvil"));
     assert_eq!(
-        fs::read_to_string(created.folder.join("workroom").join(RECORD_FILE)).unwrap(),
+        fs::read_to_string(created.folder.join("meta").join(RECORD_FILE)).unwrap(),
         project.to_string_lossy()
     );
     assert_eq!(
@@ -281,7 +287,7 @@ fn a_workspace_is_one_folder_with_its_record() {
 #[test]
 fn looking_creates_nothing() {
     let scratch = Scratch::new("look");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     assert_eq!(
         room.locate(&scratch.dir("project")),
         Err(Error::NoWorkspace)
@@ -298,7 +304,7 @@ fn a_link_to_a_folder_is_the_same_workspace_as_the_folder() {
     scratch.dir("project/src");
     let link = scratch.0.join("link");
     std::os::unix::fs::symlink(&project, &link).unwrap();
-    let room = scratch.room();
+    let room = scratch.workspaces();
     let created = room.create("app", &link, false).unwrap();
     assert_eq!(created.workspace.dir, project);
     assert_eq!(
@@ -313,7 +319,7 @@ fn the_home_directory_is_never_proposed_and_a_git_file_marks_a_root() {
     let home = scratch.dir("home");
     fs::create_dir_all(home.join(".git")).unwrap();
     let notes = scratch.dir("home/notes");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     assert_eq!(room.find_main_dir(&notes), Ok(notes));
     let inner = scratch.dir("home/outer/inner/src");
     fs::create_dir_all(home.join("outer/.git")).unwrap();
@@ -326,7 +332,7 @@ fn nothing_in_the_folder_of_the_products_data_is_a_main_directory() {
     let scratch = Scratch::new("products-root");
     let home = scratch.dir("home");
     let own = scratch.dir("home/.chrysopoet/ledgerbook");
-    let room = Workroom::new(FsRegistry::for_home(&home), FsDirectories, home.clone());
+    let room = Workspaces::new(FsRegistry::for_home(&home), FsDirectories, home.clone());
     assert_eq!(
         room.create("x", &own, true),
         Err(Error::RefusedDirectory(own.clone()))
@@ -341,7 +347,7 @@ fn a_file_is_not_a_directory() {
     let file = scratch.0.join("a-file");
     fs::write(&file, "x").unwrap();
     assert_eq!(
-        scratch.room().create("app", &file, false),
+        scratch.workspaces().create("app", &file, false),
         Err(Error::NoSuchDirectory(file))
     );
 }
@@ -351,13 +357,13 @@ fn a_file_is_not_a_directory() {
 fn the_folders_are_for_their_owner_only() {
     use std::os::unix::fs::PermissionsExt;
     let scratch = Scratch::new("modes");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     room.create("app", &scratch.dir("project"), false).unwrap();
     let data = room.data_dir(&name("app"), &product("bench")).unwrap();
     for dir in [
         scratch.0.join("root"),
         scratch.0.join("root/app"),
-        scratch.0.join("root/app/workroom"),
+        scratch.0.join("root/app/meta"),
         data,
     ] {
         let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
@@ -368,16 +374,16 @@ fn the_folders_are_for_their_owner_only() {
 #[test]
 fn damaged_records_are_isolated_but_changes_need_complete_ownership() {
     let scratch = Scratch::new("mixed");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     let healthy = room.create("ok", &scratch.dir("project"), false).unwrap();
     scratch.dir("root/missing");
-    fs::write(scratch.dir("root/bad/workroom").join(RECORD_FILE), [255]).unwrap();
+    fs::write(scratch.dir("root/bad/meta").join(RECORD_FILE), [255]).unwrap();
     fs::write(
-        scratch.dir("root/relative/workroom").join(RECORD_FILE),
+        scratch.dir("root/relative/meta").join(RECORD_FILE),
         "relative",
     )
     .unwrap();
-    scratch.dir("root/unreadable/workroom/workspace");
+    scratch.dir("root/unreadable/meta/workspace");
     let (entries, issues) = room.inspect().unwrap();
     assert_eq!(entries, vec![healthy.clone()]);
     assert_eq!(issues.len(), 4);
@@ -394,9 +400,9 @@ fn non_unicode_paths_are_refused_and_lookup_failures_are_distinct() {
     use poet_workspace::{Directories, DirectoryState};
     use std::os::unix::ffi::OsStrExt;
     let scratch = Scratch::new("paths");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     let bad = scratch.0.join(std::ffi::OsStr::from_bytes(&[255]));
-    // Some file systems reject the component before Workroom can resolve it.
+    // Some file systems reject the component before Workspaces can resolve it.
     if fs::create_dir(&bad).is_ok() {
         assert!(matches!(
             FsDirectories.resolve(&bad),
@@ -429,7 +435,7 @@ fn non_unicode_paths_are_refused_and_lookup_failures_are_distinct() {
 fn a_folder_without_a_record_still_holds_its_name() {
     let scratch = Scratch::new("leftover");
     scratch.dir("root/app");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     assert_eq!(
         room.create("app", &scratch.dir("project"), false),
         Err(Error::NameTaken("app".into()))
@@ -440,15 +446,15 @@ fn a_folder_without_a_record_still_holds_its_name() {
 #[test]
 fn a_hidden_folder_is_never_a_workspace() {
     let scratch = Scratch::new("hidden");
-    let leftover = scratch.dir("root/.deleting-app-1/workroom");
+    let leftover = scratch.dir("root/.deleting-app-1/meta");
     fs::write(leftover.join(RECORD_FILE), "/w/app").unwrap();
-    assert_eq!(scratch.room().list().unwrap(), vec![]);
+    assert_eq!(scratch.workspaces().list().unwrap(), vec![]);
 }
 
 #[test]
 fn create_and_delete_leave_no_temporary_folders() {
     let scratch = Scratch::new("temporaries");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     let project = scratch.dir("project");
     room.create("app", &project, false).unwrap();
     let _ = room.create("app", &scratch.dir("other"), false);
@@ -463,7 +469,9 @@ fn a_root_that_cannot_be_read_is_unusable() {
     let scratch = Scratch::new("unusable");
     fs::write(scratch.0.join("root"), "a file, not a folder").unwrap();
     assert!(matches!(
-        scratch.room().create("app", &scratch.dir("project"), false),
+        scratch
+            .workspaces()
+            .create("app", &scratch.dir("project"), false),
         Err(Error::Unusable { .. })
     ));
 }
@@ -471,7 +479,7 @@ fn a_root_that_cannot_be_read_is_unusable() {
 #[test]
 fn rename_moves_the_data_of_every_product() {
     let scratch = Scratch::new("rename");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     room.create("old", &scratch.dir("project"), false).unwrap();
     let data = room.data_dir(&name("old"), &product("bench")).unwrap();
     fs::write(data.join("results"), "data").unwrap();
@@ -488,7 +496,7 @@ fn delete_never_touches_the_users_files() {
     let scratch = Scratch::new("delete");
     let project = scratch.dir("project");
     fs::write(project.join("keep.txt"), "mine").unwrap();
-    let room = scratch.room();
+    let room = scratch.workspaces();
     room.create("app", &project, false).unwrap();
     room.create("other", &scratch.dir("other"), false).unwrap();
     let data = room.data_dir(&name("app"), &product("bench")).unwrap();
@@ -505,7 +513,7 @@ fn delete_never_touches_the_users_files() {
 #[test]
 fn a_product_folder_without_a_lock_file_does_not_hold() {
     let scratch = Scratch::new("no-lock");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     room.create("app", &scratch.dir("project"), false).unwrap();
     room.data_dir(&name("app"), &product("bench")).unwrap();
     let registry = scratch.registry();
@@ -536,7 +544,7 @@ fn child_that_holds_a_workspace() {
 #[test]
 fn a_lock_whose_holder_dies_no_longer_refuses() {
     let scratch = Scratch::new("dies");
-    let room = scratch.room();
+    let room = scratch.workspaces();
     room.create("app", &scratch.dir("project"), false).unwrap();
     let root = scratch.0.join("root");
     let mut child = Command::new(std::env::current_exe().unwrap())
@@ -566,7 +574,7 @@ fn a_lock_whose_holder_dies_no_longer_refuses() {
 }
 
 #[test]
-fn for_products_root_and_workroom_with_isolate_custom_roots() {
+fn for_products_root_and_workspaces_with_isolate_custom_roots() {
     let scratch = Scratch::new("custom-root");
     let home = scratch.dir("home");
     let custom_products = scratch.dir("home/.custom-suite");
@@ -581,12 +589,12 @@ fn for_products_root_and_workroom_with_isolate_custom_roots() {
     let registry = FsRegistry::for_products_root(custom_products.clone());
     assert_eq!(registry.root(), custom_products.join("workspaces"));
 
-    let room = poet_workspace_fs::workroom_with(&place, registry);
+    let workspaces = poet_workspace_fs::workspaces_with(&place, registry);
     assert_eq!(
-        room.create("bad", &inside_custom, true),
+        workspaces.create("bad", &inside_custom, true),
         Err(Error::RefusedDirectory(inside_custom))
     );
-    let created = room.create("demo", &project, false).unwrap();
+    let created = workspaces.create("demo", &project, false).unwrap();
     assert_eq!(created.folder, custom_products.join("workspaces/demo"));
-    assert!(created.folder.join("workroom").join(RECORD_FILE).is_file());
+    assert!(created.folder.join("meta").join(RECORD_FILE).is_file());
 }

@@ -77,7 +77,7 @@ impl FsRegistry {
             .hold(name, &Product::parse("evidence").map_err(io::Error::other)?)
             .map_err(io::Error::other)?;
         let mut hash = Sha256::new();
-        hash.update(b"workroom/local/1");
+        hash.update(b"poet-workspace/local/1");
         hash.update(Sha256::digest(
             owner.registry.as_os_str().as_encoded_bytes(),
         ));

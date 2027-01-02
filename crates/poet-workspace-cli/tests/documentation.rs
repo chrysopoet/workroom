@@ -106,7 +106,7 @@ fn the_golden_path_of_the_main_readme_runs() {
         "show names the workspace:\n{shown}"
     );
     assert!(
-        home.join(".chrysopoet/workspaces/anvil/workroom").is_dir(),
+        home.join(".chrysopoet/workspaces/anvil/meta").is_dir(),
         "the workspace folder was made"
     );
     let _ = fs::remove_dir_all(&root);

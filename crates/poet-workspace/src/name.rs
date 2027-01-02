@@ -8,8 +8,8 @@ use crate::Error;
 /// The longest workspace or product name.
 pub const MAX_NAME_LEN: usize = 64;
 
-/// The folder inside a workspace folder that holds workroom's own record. No product may use it.
-pub const RECORD_FOLDER: &str = "workroom";
+/// The folder inside a workspace folder that holds workspace metadata. No product may use it.
+pub const RECORD_FOLDER: &str = "meta";
 
 /// The name a suggestion falls back to when a directory's name cannot be made valid.
 const FALLBACK: &str = "workspace";
@@ -99,7 +99,7 @@ impl AsRef<str> for Name {
 }
 
 /// A product's name: the folder in which it keeps its data inside a workspace folder. It follows the
-/// rules of a workspace name, and is not `workroom`, which is the folder of workroom's own record.
+/// rules of a workspace name, and is not `meta`, which is the folder of workspace metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Product(String);
 
@@ -202,9 +202,10 @@ mod tests {
     }
 
     #[test]
-    fn a_product_follows_the_name_rules_and_is_not_workroom() {
+    fn a_product_follows_the_name_rules_and_is_not_meta() {
         assert!(Product::parse("ledgerbook").is_ok());
-        for name in ["workroom", "Workroom", "", "a/b", ".x"] {
+        assert!(Product::parse("workroom").is_ok());
+        for name in ["meta", "Meta", "", "a/b", ".x"] {
             assert_eq!(
                 Product::parse(name),
                 Err(Error::InvalidProduct(name.to_string())),

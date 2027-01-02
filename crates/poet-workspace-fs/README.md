@@ -5,9 +5,9 @@ The file-system adapter of `poet-workspace`. It implements the `Registry` and `D
 ## Use
 
 ```rust
-let place = poet_workspace_fs::here()?;                                      // home and working directories, as real paths
-let room = poet_workspace_fs::workroom(&place);                              // default registry under ~/.chrysopoet/workspaces
-let custom = poet_workspace_fs::workroom_with(&place, FsRegistry::for_products_root(dir)); // custom root
+let place = poet_workspace_fs::here()?;                                         // home and working directories, as real paths
+let workspaces = poet_workspace_fs::workspaces(&place);                         // default registry under ~/.chrysopoet/workspaces
+let custom = poet_workspace_fs::workspaces_with(&place, FsRegistry::for_products_root(dir)); // custom root
 ```
 
 ## Layout
@@ -15,7 +15,7 @@ let custom = poet_workspace_fs::workroom_with(&place, FsRegistry::for_products_r
 ```
 ~/.chrysopoet/workspaces/
   <name>/                  the workspace folder
-    workroom/workspace     the real path of the main directory
+    meta/workspace         the real path of the main directory
     <product>/             a product's data directory
       in-use               locked, shared, while the product holds the workspace
 ```

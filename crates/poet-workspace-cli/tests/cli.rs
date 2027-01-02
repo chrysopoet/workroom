@@ -51,7 +51,6 @@ impl Machine {
             .env("HOME", &self.home)
             .env("USERPROFILE", &self.home)
             .env_remove("POET_WORKSPACE_ROOT")
-            .env_remove("WORKROOM_ASSUME_TERMINAL")
             .stdin(Stdio::null());
         command
     }
@@ -204,7 +203,7 @@ fn init_creates_the_workspace_of_the_repository_and_show_finds_it_from_below() {
     assert_eq!(created["exists"], true);
     let folder = machine.home.join(".chrysopoet/workspaces/anvil");
     assert_eq!(created["folder"], folder.to_string_lossy().as_ref());
-    assert!(folder.join("workroom").is_dir());
+    assert!(folder.join("meta").is_dir());
 
     let shown = json_ok(
         &machine.run_in(&machine.project.join("src"), &["--json", "show"]),
@@ -227,11 +226,10 @@ fn init_says_what_it_did_in_text() {
 }
 
 #[test]
-fn simulated_terminal_environment_cannot_enable_prompts() {
+fn non_terminal_input_cannot_enable_prompts() {
     let machine = Machine::new("pipe");
     let output = machine
         .command(&machine.project, &["init", "--json"])
-        .env("WORKROOM_ASSUME_TERMINAL", "1")
         .output()
         .unwrap();
     assert_eq!(json_error(&output, 2), "no_terminal");
@@ -751,21 +749,16 @@ fn inspection_preserves_staging_and_identifies_an_active_writer() {
     fs::create_dir(&pending).unwrap();
     assert_eq!(doctor()["findings"][0]["code"], "busy");
     drop(guard);
-    for name in [
-        "reserve",
-        "bad/workroom",
-        "duplicate/workroom",
-        ".pending-app-2-1",
-    ] {
+    for name in ["reserve", "bad/meta", "duplicate/meta", ".pending-app-2-1"] {
         fs::create_dir_all(root.join(name)).unwrap();
     }
-    fs::write(root.join("bad/workroom/workspace"), "relative").unwrap();
+    fs::write(root.join("bad/meta/workspace"), "relative").unwrap();
     fs::copy(
-        root.join("app/workroom/workspace"),
-        root.join("duplicate/workroom/workspace"),
+        root.join("app/meta/workspace"),
+        root.join("duplicate/meta/workspace"),
     )
     .unwrap();
-    fs::write(root.join("app/workroom/workspace.pending-1"), "partial").unwrap();
+    fs::write(root.join("app/meta/workspace.pending-1"), "partial").unwrap();
     fs::create_dir_all(root.join("APP")).unwrap();
     fs::rename(&m.project, m.base.join("relocated")).unwrap();
     let output = m.run_in(&m.home, &["doctor", "--json"]);
@@ -787,12 +780,12 @@ fn inspection_preserves_staging_and_identifies_an_active_writer() {
     ] {
         assert!(has(code), "{report}");
     }
-    if !root.join("APP/workroom").exists() {
+    if !root.join("APP/meta").exists() {
         assert!(has("case_conflict"));
     }
     assert!(pending.is_dir());
     assert_eq!(
-        fs::read_to_string(root.join("app/workroom/workspace.pending-1")).unwrap(),
+        fs::read_to_string(root.join("app/meta/workspace.pending-1")).unwrap(),
         "partial"
     );
 }
@@ -969,7 +962,7 @@ fn schema_version_and_actionable_errors() {
         failure["error"]["details"]["suggestion"],
         "poet-workspace show owner"
     );
-    let damaged = machine.registry().root().join("broken/workroom");
+    let damaged = machine.registry().root().join("broken/meta");
     fs::create_dir_all(&damaged).unwrap();
     let result = json_ok(&machine.run(&["list", "--json"]), "list");
     assert_eq!(result["issues"][0]["name"], "broken");
@@ -1023,7 +1016,7 @@ fn poet_workspace_root_env_overrides_registry_and_rejects_relative_paths() {
         .output()
         .unwrap();
     assert!(created.status.success(), "{}", stderr(&created));
-    assert!(custom_root.join("anvil/workroom/workspace").is_file());
+    assert!(custom_root.join("anvil/meta/workspace").is_file());
     assert!(!machine.home.join(".chrysopoet/workspaces/anvil").exists());
 
     let shown = machine

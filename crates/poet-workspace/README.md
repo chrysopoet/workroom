@@ -1,18 +1,18 @@
 # poet-workspace
 
-The core of `poet-workspace`: workspace names and their rules, the two ports it needs from outside, and `Workroom`, which makes every decision. It depends on nothing, and no adapter ([workspaces ADR](../../docs/adr/workspaces.md)).
+The core of `poet-workspace`: workspace names and their rules, the two ports it needs from outside, and `Workspaces`, which makes every decision. It depends on nothing, and no adapter ([workspaces ADR](../../docs/adr/workspaces.md)).
 
 ## Use
 
 ```rust
-let room = poet_workspace_fs::workroom(&poet_workspace_fs::here()?);
-let workspace = room.locate(&working_dir)?;            // Error::NoWorkspace when there is none
+let workspaces = poet_workspace_fs::workspaces(&poet_workspace_fs::here()?);
+let workspace = workspaces.locate(&working_dir)?;            // Error::NoWorkspace when there is none
 let product = poet_workspace::Product::parse("bench")?;
-let _hold = room.hold(&workspace.name, &product)?;     // keep it until the product stops
-let data = room.data_dir(&workspace.name, &product)?;  // ~/.chrysopoet/workspaces/<name>/bench/
+let _hold = workspaces.hold(&workspace.name, &product)?;     // keep it until the product stops
+let data = workspaces.data_dir(&workspace.name, &product)?;  // ~/.chrysopoet/workspaces/<name>/bench/
 ```
 
-| `Workroom` call | Does |
+| `Workspaces` call | Does |
 |---|---|
 | `find_main_dir(start)` | The main directory to propose: the nearest repository root upwards, never the home directory, else `start` |
 | `suggest(dir)` | A name for `dir` that no workspace has: the name of the folder it resolves to, made safe, with `-2`, `-3` added when taken |
@@ -34,7 +34,7 @@ let data = room.data_dir(&workspace.name, &product)?;  // ~/.chrysopoet/workspac
 
 ## Rules
 
-- **A name** is 1 to 64 ASCII letters, digits, `_`, `-` and `.`. It starts with a letter or a digit, does not end with `.`, and is not a name Windows keeps for a device. Names are unique whatever their letter case. A product name follows the same rules and is not `workroom` (the reserved record folder name).
+- **A name** is 1 to 64 ASCII letters, digits, `_`, `-` and `.`. It starts with a letter or a digit, does not end with `.`, and is not a name Windows keeps for a device. Names are unique whatever their letter case. A product name follows the same rules and is not `meta` (the reserved record folder name).
 - **A directory has one workspace,** recorded by its real path, and a directory inside another workspace needs `nested`.
 - **Never a main directory:** the root of the file system, the home directory, and anything inside the folder of the products' data, which the `Registry` gives ([workspaces ADR](../../docs/adr/workspaces.md)).
 - **A held workspace** is not renamed or deleted. Moving it is allowed, because its folder stays.

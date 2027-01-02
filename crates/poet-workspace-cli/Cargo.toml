@@ -15,9 +15,9 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 serde_json.workspace = true
-poet-workspace = { version = "0.2.0", path = "../poet-workspace" }
-poet-workspace-fs = { version = "0.2.0", path = "../poet-workspace-fs" }
-poet-workspace-prompt = { version = "0.2.0", path = "../poet-workspace-prompt" }
+poet-workspace = { version = "0.3.0", path = "../poet-workspace" }
+poet-workspace-fs = { version = "0.3.0", path = "../poet-workspace-fs" }
+poet-workspace-prompt = { version = "0.3.0", path = "../poet-workspace-prompt" }
 
 [dev-dependencies]
 jsonschema = "0.64"

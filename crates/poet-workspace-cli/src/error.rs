@@ -21,7 +21,7 @@ pub enum CliError {
     Prompt(io::Error),
     /// A question would be needed, but there is no terminal to ask on. The flag that answers it.
     NoTerminal(&'static str),
-    Workroom(Error),
+    Workspace(Error),
 }
 
 #[cfg(test)]
@@ -35,20 +35,20 @@ error_codes! {
     CliError::Usage(_) => "usage", CliError::Usage("x".into());
     CliError::Prompt(_) => "prompt", CliError::Prompt(io::Error::other("x"));
     CliError::NoTerminal(_) => "no_terminal", CliError::NoTerminal("--yes");
-    CliError::Workroom(Error::NoHome) => "no_home", CliError::Workroom(Error::NoHome);
-    CliError::Workroom(Error::NoWorkspace) => "no_workspace", CliError::Workroom(Error::NoWorkspace);
-    CliError::Workroom(Error::NoSuchWorkspace(_)) => "no_such_workspace", CliError::Workroom(Error::NoSuchWorkspace("x".into()));
-    CliError::Workroom(Error::NameTaken(_)) => "name_taken", CliError::Workroom(Error::NameTaken("x".into()));
-    CliError::Workroom(Error::InvalidName(_)) => "invalid_name", CliError::Workroom(Error::InvalidName("x".into()));
-    CliError::Workroom(Error::InvalidProduct(_)) => "invalid_product", CliError::Workroom(Error::InvalidProduct("x".into()));
-    CliError::Workroom(Error::DirectoryTaken { .. }) => "directory_taken", CliError::Workroom(Error::DirectoryTaken { dir: "x".into(), workspace: name() });
-    CliError::Workroom(Error::InsideWorkspace { .. }) => "inside_workspace", CliError::Workroom(Error::InsideWorkspace { workspace: name(), dir: "x".into() });
-    CliError::Workroom(Error::NoSuchDirectory(_)) => "no_such_directory", CliError::Workroom(Error::NoSuchDirectory("x".into()));
-    CliError::Workroom(Error::RefusedDirectory(_)) => "refused_directory", CliError::Workroom(Error::RefusedDirectory("/".into()));
-    CliError::Workroom(Error::NotConfirmed(_)) => "not_confirmed", CliError::Workroom(Error::NotConfirmed(name()));
-    CliError::Workroom(Error::InUse { .. }) => "in_use", CliError::Workroom(Error::InUse { workspace: name(), product: "x".into() });
-    CliError::Workroom(Error::Unusable { committed:true,.. }) => "cleanup_pending", CliError::Workroom(Error::Unusable{committed:true,path:"x".into(),kind:io::ErrorKind::Other,detail:"x".into()});
-    CliError::Workroom(Error::Unusable { committed:false,.. }) => "unusable", CliError::Workroom(Error::unusable("x", &io::Error::other("x")));
+    CliError::Workspace(Error::NoHome) => "no_home", CliError::Workspace(Error::NoHome);
+    CliError::Workspace(Error::NoWorkspace) => "no_workspace", CliError::Workspace(Error::NoWorkspace);
+    CliError::Workspace(Error::NoSuchWorkspace(_)) => "no_such_workspace", CliError::Workspace(Error::NoSuchWorkspace("x".into()));
+    CliError::Workspace(Error::NameTaken(_)) => "name_taken", CliError::Workspace(Error::NameTaken("x".into()));
+    CliError::Workspace(Error::InvalidName(_)) => "invalid_name", CliError::Workspace(Error::InvalidName("x".into()));
+    CliError::Workspace(Error::InvalidProduct(_)) => "invalid_product", CliError::Workspace(Error::InvalidProduct("x".into()));
+    CliError::Workspace(Error::DirectoryTaken { .. }) => "directory_taken", CliError::Workspace(Error::DirectoryTaken { dir: "x".into(), workspace: name() });
+    CliError::Workspace(Error::InsideWorkspace { .. }) => "inside_workspace", CliError::Workspace(Error::InsideWorkspace { workspace: name(), dir: "x".into() });
+    CliError::Workspace(Error::NoSuchDirectory(_)) => "no_such_directory", CliError::Workspace(Error::NoSuchDirectory("x".into()));
+    CliError::Workspace(Error::RefusedDirectory(_)) => "refused_directory", CliError::Workspace(Error::RefusedDirectory("/".into()));
+    CliError::Workspace(Error::NotConfirmed(_)) => "not_confirmed", CliError::Workspace(Error::NotConfirmed(name()));
+    CliError::Workspace(Error::InUse { .. }) => "in_use", CliError::Workspace(Error::InUse { workspace: name(), product: "x".into() });
+    CliError::Workspace(Error::Unusable { committed:true,.. }) => "cleanup_pending", CliError::Workspace(Error::Unusable{committed:true,path:"x".into(),kind:io::ErrorKind::Other,detail:"x".into()});
+    CliError::Workspace(Error::Unusable { committed:false,.. }) => "unusable", CliError::Workspace(Error::unusable("x", &io::Error::other("x")));
 }
 
 impl CliError {
@@ -61,7 +61,7 @@ impl CliError {
                 json!({"committed":committed,"operation":"write_stdout"})
             }
             Self::Prompt(_) => json!({"operation":"prompt"}),
-            Self::Workroom(error) => match error {
+            Self::Workspace(error) => match error {
                 Error::NameTaken(name) | Error::NoSuchWorkspace(name) => json!({"name":name}),
                 Error::InvalidName(name) | Error::InvalidProduct(name) => json!({
                     "name":name,"suggestion":poet_workspace::Name::from_dir_name(name).as_str(),
@@ -101,8 +101,8 @@ impl CliError {
             Self::Output { error, .. } if error.kind() == io::ErrorKind::BrokenPipe => 141,
             Self::Output { .. }
             | Self::Prompt(_)
-            | Self::Workroom(Error::NoHome | Error::Unusable { .. }) => 1,
-            Self::Usage(_) | Self::NoTerminal(_) | Self::Workroom(_) => 2,
+            | Self::Workspace(Error::NoHome | Error::Unusable { .. }) => 1,
+            Self::Usage(_) | Self::NoTerminal(_) | Self::Workspace(_) => 2,
         }
     }
 }
@@ -112,11 +112,11 @@ impl fmt::Display for CliError {
         match self {
             Self::Output { committed: true, error } => write!(f, "change committed but output failed ({error}). Inspect poet-workspace list before retrying"),
             Self::Output { committed: false, error } => write!(f, "cannot write result: {error}"),
-            Self::Workroom(error @ Error::DirectoryTaken { workspace, .. }) => write!(f, "{error}; see it with `poet-workspace show {workspace}`"),
+            Self::Workspace(error @ Error::DirectoryTaken { workspace, .. }) => write!(f, "{error}; see it with `poet-workspace show {workspace}`"),
             Self::Usage(detail) => write!(f, "{detail}"),
             Self::Prompt(error) => write!(f, "could not ask on the terminal: {error}"),
             Self::NoTerminal(flag) => write!(f, "there is no terminal to ask on; pass {flag}"),
-            Self::Workroom(error) => write!(f, "{error}{}", next_step(error)),
+            Self::Workspace(error) => write!(f, "{error}{}", next_step(error)),
         }
     }
 }
@@ -135,7 +135,7 @@ fn next_step(error: &Error) -> &'static str {
 
 impl From<Error> for CliError {
     fn from(error: Error) -> Self {
-        Self::Workroom(error)
+        Self::Workspace(error)
     }
 }
 
@@ -143,7 +143,7 @@ impl From<poet_workspace_prompt::AskError> for CliError {
     fn from(error: poet_workspace_prompt::AskError) -> Self {
         match error {
             poet_workspace_prompt::AskError::Io(error) => Self::Prompt(error),
-            poet_workspace_prompt::AskError::Workroom(error) => Self::Workroom(error),
+            poet_workspace_prompt::AskError::Workspace(error) => Self::Workspace(error),
         }
     }
 }
@@ -183,28 +183,28 @@ mod tests {
     #[test]
     fn a_refused_request_exits_2_and_an_outside_failure_exits_1() {
         assert_eq!(
-            CliError::Workroom(Error::NameTaken("a".into())).exit_code(),
+            CliError::Workspace(Error::NameTaken("a".into())).exit_code(),
             2
         );
         assert_eq!(CliError::NoTerminal("--name").exit_code(), 2);
         assert_eq!(
-            CliError::Workroom(Error::InUse {
+            CliError::Workspace(Error::InUse {
                 workspace: name(),
                 product: "x".into()
             })
             .exit_code(),
             2
         );
-        assert_eq!(CliError::Workroom(Error::NoHome).exit_code(), 1);
+        assert_eq!(CliError::Workspace(Error::NoHome).exit_code(), 1);
         assert_eq!(
-            CliError::Workroom(Error::unusable("x", &io::Error::other("disk"))).exit_code(),
+            CliError::Workspace(Error::unusable("x", &io::Error::other("disk"))).exit_code(),
             1
         );
     }
 
     #[test]
     fn the_command_adds_what_to_do_next() {
-        let message = CliError::Workroom(Error::NoWorkspace).to_string();
+        let message = CliError::Workspace(Error::NoWorkspace).to_string();
         assert!(
             message.ends_with("run `poet-workspace init` to create one"),
             "{message}"

@@ -9,7 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-poet-workspace = { version = "0.2.0", path = "../poet-workspace" }
+poet-workspace = { version = "0.3.0", path = "../poet-workspace" }
 
 [dev-dependencies]
 poet-workspace-testkit = { path = "../poet-workspace-testkit" }

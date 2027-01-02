@@ -1,5 +1,5 @@
 //! Bind consent to a registration and its visible product folders.
-use crate::{output, Answer, CliError, Room};
+use crate::{output, Answer, CliError, Store};
 use poet_workspace::{Change, Error, Renamed, Review};
 use serde_json::{json, Value};
 use std::{
@@ -117,14 +117,14 @@ fn describe(review: &Review, change: Change<'_>) -> Result<Preview, Error> {
 }
 
 pub fn run(
-    room: &Room,
+    workspaces: &Store,
     name: &str,
     change: Change<'_>,
     options: Options,
     confirm: bool,
     prompt: bool,
 ) -> Result<Answer, CliError> {
-    let review = room.preview(name, change)?;
+    let review = workspaces.preview(name, change)?;
     let preview = describe(&review, change)?;
     let json = preview.to_json();
     let text = preview.to_text();
@@ -155,7 +155,7 @@ pub fn run(
         }
     }
     let mut changed = false;
-    let result = room.apply(name, change, |current| {
+    let result = workspaces.apply(name, change, |current| {
         if describe(current, change)? != preview {
             changed = true;
             return Err(Error::NotConfirmed(current.before.workspace.name.clone()));

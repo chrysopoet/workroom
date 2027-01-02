@@ -1,7 +1,7 @@
 //! The file-system adapter of `poet-workspace`. [`FsRegistry`] keeps each workspace as one
 //! folder, `<home>/.chrysopoet/workspaces/<name>/`, with the record of the main directory in its
-//! `workroom` folder and a data directory for each product beside it. [`FsDirectories`] asks the
-//! file system about directories. [`here`] and [`workroom`] compose them for the program that runs.
+//! `meta` folder and a data directory for each product beside it. [`FsDirectories`] asks the
+//! file system about directories. [`here`] and [`workspaces`] compose them for the program that runs.
 //!
 //! Every change is made in one step: a new workspace is built beside the others and renamed into
 //! place, a new main directory is written beside the record and renamed over it, and a deleted
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use poet_workspace::{
-    Directories, Error, Name, Product, Registry, Workroom, Workspace, RECORD_FOLDER,
+    Directories, Error, Name, Product, Registry, Workspace, Workspaces, RECORD_FOLDER,
 };
 
 /// The file in a workspace's record folder that holds the real path of its main directory.
@@ -159,7 +159,7 @@ impl Registry for FsRegistry {
     fn list(&self) -> Result<Vec<Workspace>, Error> {
         let inventory = self.inspect()?;
         for issue in inventory.issues {
-            // A reserved name without a workroom folder has never claimed a directory.
+            // A reserved name without a metadata folder has never claimed a directory.
             let folder = self.locate_folder(&issue.name).join(RECORD_FOLDER);
             if !matches!(fs::symlink_metadata(folder), Err(e) if e.kind() == io::ErrorKind::NotFound)
             {
@@ -485,11 +485,14 @@ pub fn here() -> Result<Place, Error> {
 }
 
 /// The workspaces of the home directory of `place`, on the file system.
-pub fn workroom(place: &Place) -> Workroom<FsRegistry, FsDirectories> {
-    workroom_with(place, FsRegistry::for_home(&place.home))
+pub fn workspaces(place: &Place) -> Workspaces<FsRegistry, FsDirectories> {
+    workspaces_with(place, FsRegistry::for_home(&place.home))
 }
 
 /// Composes `place` with an explicit file-system `registry`, for callers choosing their own root.
-pub fn workroom_with(place: &Place, registry: FsRegistry) -> Workroom<FsRegistry, FsDirectories> {
-    Workroom::new(registry, FsDirectories, place.real_home.clone())
+pub fn workspaces_with(
+    place: &Place,
+    registry: FsRegistry,
+) -> Workspaces<FsRegistry, FsDirectories> {
+    Workspaces::new(registry, FsDirectories, place.real_home.clone())
 }

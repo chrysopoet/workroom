@@ -10,10 +10,10 @@ use std::fmt;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
-use poet_workspace::{Directories, Registry, Workroom};
+use poet_workspace::{Directories, Registry, Workspaces};
 
 /// What the user chose for a new workspace. Nothing is created yet: the caller passes it to
-/// [`Workroom::create`], which checks it.
+/// [`Workspaces::create`], which checks it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     /// The main directory.
@@ -28,14 +28,14 @@ pub enum AskError {
     /// The question could not be written, or its answer read.
     Io(io::Error),
     /// `poet-workspace` refused what it was asked to propose, such as a directory that does not exist.
-    Workroom(poet_workspace::Error),
+    Workspace(poet_workspace::Error),
 }
 
 impl fmt::Display for AskError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AskError::Io(error) => write!(f, "{error}"),
-            AskError::Workroom(error) => write!(f, "{error}"),
+            AskError::Workspace(error) => write!(f, "{error}"),
         }
     }
 }
@@ -50,7 +50,7 @@ impl From<io::Error> for AskError {
 
 impl From<poet_workspace::Error> for AskError {
     fn from(error: poet_workspace::Error) -> Self {
-        AskError::Workroom(error)
+        AskError::Workspace(error)
     }
 }
 
@@ -69,7 +69,7 @@ fn read_answer(input: &mut impl BufRead) -> io::Result<String> {
     Ok(answer)
 }
 
-/// Asks for what a new workspace started from `start` gets, with workroom's proposal as each
+/// Asks for what a new workspace started from `start` gets, with `poet-workspace`'s proposal as each
 /// default, and asks only what was not given:
 ///
 /// - **The main directory,** when `dir` is `None` and the proposed main directory is not `start`.
@@ -78,14 +78,14 @@ fn read_answer(input: &mut impl BufRead) -> io::Result<String> {
 /// - **The name,** when `name` is `None`. Enter keeps the
 ///   suggestion for the chosen directory, which no workspace has.
 pub fn ask_new_workspace<R: Registry, D: Directories>(
-    room: &Workroom<R, D>,
+    workspaces: &Workspaces<R, D>,
     start: &Path,
     dir: Option<&Path>,
     name: Option<&str>,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> Result<Choice, AskError> {
-    let proposal = room.propose(start)?;
+    let proposal = workspaces.propose(start)?;
     let asks_dir = dir.is_none() && proposal.main_dir != proposal.start;
     let dir = match dir {
         Some(dir) => dir.to_path_buf(),
@@ -109,7 +109,7 @@ pub fn ask_new_workspace<R: Registry, D: Directories>(
     let name = match name {
         Some(name) => name.to_string(),
         None => {
-            let suggestion = room.suggest(&dir)?;
+            let suggestion = workspaces.suggest(&dir)?;
             if !asks_dir {
                 writeln!(out, "Main directory: {}", dir.display())?;
             }

@@ -1,6 +1,6 @@
 # Holding a workspace
 
-Use `let opened = room.open(&dir, &product)?;` for an existing workspace. Keep the returned value until all use of `opened.data_dir` finishes. The name and product directory stay stable during a hold. A move can change the main directory. Resolve by directory again after release because a rename or a replacement may have occurred. When your product permits creation, call `locate_or_create` first and handle a missing registration on subsequent open.
+Use `let opened = workspaces.open(&dir, &product)?;` for an existing workspace. Keep the returned value until all use of `opened.data_dir` finishes. The name and product directory stay stable during a hold. A move can change the main directory. Resolve by directory again after release because a rename or a replacement may have occurred. When your product permits creation, call `locate_or_create` first and handle a missing registration on subsequent open.
 
 ## Other languages
 
