@@ -39,6 +39,10 @@ pub fn workspace_json(details: &Details) -> Json {
 }
 
 pub fn json_text(value: &Json) -> String {
+    format!("{}\n", serde_json::to_string(value).unwrap_or_default())
+}
+
+pub fn pretty_json_text(value: &Json) -> String {
     format!(
         "{}\n",
         serde_json::to_string_pretty(value).unwrap_or_default()
@@ -124,5 +128,18 @@ pub fn deleted(details: &Details) -> Answer {
             details.workspace.dir.display()
         ),
         json: workspace_json(details),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_text_is_compact_single_line() {
+        let value = json!({"name": "demo", "state": "present", "exists": true});
+        let compact = json_text(&value);
+        assert_eq!(compact.lines().count(), 1);
+        assert!(compact.len() < pretty_json_text(&value).len());
     }
 }
