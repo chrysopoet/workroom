@@ -5,7 +5,7 @@ area = "product"
 [[claim]]
 id = "c1"
 text = "When two workspaces contain the same relative path, evidence resolves only within its owning workspace and a cross-workspace reference is refused."
-check = "test crates/poet-workspace-fs/tests/fs.rs::compounder_workspace_evidence"
+check = "test crates/poet-workspace-fs/tests/fs.rs::workspace_evidence_isolation"
 +++
 # poet-workspace: cross-tool project workspaces, per-product data directories and live-process holds
 
@@ -29,5 +29,5 @@ Centralizing workspace identity, discovery, and live-process locking in a tier-0
 
 ## Verification
 
-- `c1`: `cargo test --locked -p poet-workspace-fs --test fs compounder_workspace_evidence`
+- `c1`: `cargo test --locked -p poet-workspace-fs --test fs workspace_evidence_isolation`
 - Full workspace & registry contract checks: `cargo test --locked --workspace` (covers core rules, `poet-workspace-testkit` contract against `poet-workspace-fs`, lock/hold release on drop and process termination, CLI JSON/schema snapshots, and crate dependency boundaries).

@@ -53,8 +53,8 @@ fn name(text: &str) -> Name {
 }
 
 #[test]
-fn compounder_workspace_evidence() {
-    let scratch = Scratch::new("compounder");
+fn workspace_evidence_isolation() {
+    let scratch = Scratch::new("evidence");
     let registry = scratch.registry();
     let relative = Path::new("src/input");
     for label in ["first", "second"] {
