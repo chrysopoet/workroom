@@ -4,18 +4,18 @@ The questions `poet-workspace` puts to a user on a terminal, so every product th
 
 | Item | Is |
 |---|---|
-| `ask_new_workspace(room, start, dir, name, input, output)` | Asks what was not given, with the workspace proposal as each default: the main directory when the repository root is not `start` (empty keeps the root, `.` is `start`, a relative path is from `start`), then the name. Returns a `Choice`; nothing is created |
-| `Choice` | The main directory and the name the user chose, for `Workroom::create` |
+| `ask_new_workspace(workspaces, start, dir, name, input, output)` | Asks what was not given, with the workspace proposal as each default: the main directory when the repository root is not `start` (empty keeps the root, `.` is `start`, a relative path is from `start`), then the name. Returns a `Choice`; nothing is created |
+| `Choice` | The main directory and the name the user chose, for `Workspaces::create` |
 | `confirm_deletion(input, output, name, folder)` | Asks for the workspace's name to be typed; only the exact name confirms |
-| `AskError` | `Io` when a question cannot be written or answered, `Workroom` when `poet-workspace` refuses, such as a directory that does not exist |
+| `AskError` | `Io` when a question cannot be written or answered, `Workspace` when `poet-workspace` refuses, such as a directory that does not exist |
 
 ## Use
 
 ```rust
 let choice = poet_workspace_prompt::ask_new_workspace(
-    &room, &working_dir, None, None, &mut io::stdin().lock(), &mut io::stderr(),
+    &workspaces, &working_dir, None, None, &mut io::stdin().lock(), &mut io::stderr(),
 )?;
-let created = room.create(&choice.name, &choice.dir, false)?;
+let created = workspaces.create(&choice.name, &choice.dir, false)?;
 ```
 
 ## Test

@@ -1,4 +1,4 @@
-//! [`Workroom`]: every rule about workspaces, over the two ports.
+//! [`Workspaces`]: every rule about workspaces, over the two ports.
 
 use std::path::{Path, PathBuf};
 
@@ -47,7 +47,7 @@ pub struct Details {
     pub state: crate::DirectoryState,
 }
 
-/// What [`Workroom::rename`] did.
+/// What [`Workspaces::rename`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Renamed {
     /// The name the workspace had.
@@ -56,7 +56,7 @@ pub struct Renamed {
     pub details: Details,
 }
 
-/// The workspace that [`Workroom::propose`] offers for a directory: what a caller shows the user,
+/// The workspace that [`Workspaces::propose`] offers for a directory: what a caller shows the user,
 /// or creates as it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proposal {
@@ -68,7 +68,7 @@ pub struct Proposal {
     pub name: Name,
 }
 
-/// What [`Workroom::locate_or_create`] found or made.
+/// What [`Workspaces::locate_or_create`] found or made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Located {
     /// The workspace.
@@ -77,24 +77,24 @@ pub struct Located {
     pub created: bool,
 }
 
-/// How many times [`Workroom::locate_or_create`] tries again after another process created a
+/// How many times [`Workspaces::locate_or_create`] tries again after another process created a
 /// workspace between its look and its create. Each try is one look and one create, so it is
 /// bounded.
 const CREATE_TRIES: usize = 3;
 
 /// The workspaces, and every rule for them. It is built from a [`Registry`], [`Directories`], and
 /// the real path of the home directory, which is never proposed as a main directory.
-pub struct Workroom<R, D> {
+pub struct Workspaces<R, D> {
     registry: R,
     directories: D,
     home: PathBuf,
 }
 
-impl<R: Registry, D: Directories> Workroom<R, D> {
+impl<R: Registry, D: Directories> Workspaces<R, D> {
     /// The workspaces of `registry`, with `directories` for the file system and `home`, the real path
     /// of the home directory.
     pub fn new(registry: R, directories: D, home: PathBuf) -> Self {
-        Workroom {
+        Workspaces {
             registry,
             directories,
             home,
@@ -154,7 +154,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
         Err(Error::NameTaken(base.to_string()))
     }
 
-    /// The workspace to offer for a directory with none: the main directory [`Workroom::find_main_dir`]
+    /// The workspace to offer for a directory with none: the main directory [`Workspaces::find_main_dir`]
     /// gives from `start`, and a free name for it. It changes nothing.
     pub fn propose(&self, start: &Path) -> Result<Proposal, Error> {
         let start = self.directories.resolve(start)?;
@@ -206,8 +206,8 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
         Err(last)
     }
 
-    /// The workspace `start` belongs to, as [`Workroom::locate`] finds it; when there is none, the
-    /// one [`Workroom::propose`] offers, created under every rule of [`Workroom::create`] and not
+    /// The workspace `start` belongs to, as [`Workspaces::locate`] finds it; when there is none, the
+    /// one [`Workspaces::propose`] offers, created under every rule of [`Workspaces::create`] and not
     /// nested. When another process creates a workspace for the same directory, or takes the name,
     /// between the look and the create, the look is made again, a bounded number of times.
     pub fn locate_or_create(&self, start: &Path) -> Result<Located, Error> {
@@ -304,7 +304,7 @@ impl<R: Registry, D: Directories> Workroom<R, D> {
     }
 
     /// Points a workspace at another main directory. Its data and its name stay. The rules of
-    /// [`Workroom::create`] apply to the directory, except that the workspace's own is allowed.
+    /// [`Workspaces::create`] apply to the directory, except that the workspace's own is allowed.
     pub fn move_to(&self, name: &str, dir: &Path, nested: bool) -> Result<Details, Error> {
         self.apply(name, Change::Move(dir, nested), |_| Ok(()))
     }

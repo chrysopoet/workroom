@@ -1,5 +1,5 @@
 //! What the core needs from outside: where workspaces are recorded, and what the file system says
-//! about a directory. Each port is one adapter's job; the decisions stay in [`crate::Workroom`].
+//! about a directory. Each port is one adapter's job; the decisions stay in [`crate::Workspaces`].
 
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,7 @@ pub struct Inventory {
 }
 
 /// Where the workspaces are recorded. Every implementation passes the contract in
-/// `poet-workspace-testkit`. It checks nothing a caller could get wrong: [`crate::Workroom`] decides, and
+/// `poet-workspace-testkit`. It checks nothing a caller could get wrong: [`crate::Workspaces`] decides, and
 /// calls a registry only with what it has checked.
 pub trait Registry {
     /// What [`Registry::hold`] returns. The workspace is held until it is dropped.

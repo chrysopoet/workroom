@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use poet_workspace::Workroom;
+use poet_workspace::Workspaces;
 use poet_workspace_fs::{FsDirectories, FsRegistry, Place};
 
 use error::CliError;
@@ -252,7 +252,7 @@ fn interactive() -> bool {
     io::stdin().is_terminal() && io::stderr().is_terminal()
 }
 
-type Room = Workroom<FsRegistry, FsDirectories>;
+type Store = Workspaces<FsRegistry, FsDirectories>;
 
 /// The registry for `place`, honoring `POET_WORKSPACE_ROOT`.
 pub(crate) fn registry(place: &Place) -> Result<FsRegistry, CliError> {
@@ -260,10 +260,10 @@ pub(crate) fn registry(place: &Place) -> Result<FsRegistry, CliError> {
 }
 
 /// Where the program runs, and the workspaces of its configured registry root.
-fn open() -> Result<(Place, Room), CliError> {
+fn open() -> Result<(Place, Store), CliError> {
     let place = poet_workspace_fs::here()?;
-    let room = poet_workspace_fs::workroom_with(&place, registry(&place)?);
-    Ok((place, room))
+    let workspaces = poet_workspace_fs::workspaces_with(&place, registry(&place)?);
+    Ok((place, workspaces))
 }
 
 fn run(command: Command, prompt: bool) -> Result<Answer, CliError> {
@@ -327,7 +327,7 @@ fn run(command: Command, prompt: bool) -> Result<Answer, CliError> {
 /// the proposal as each default. With no terminal, `--name` is needed and the main directory is
 /// `--dir` or the proposed one. A refusal creates nothing.
 fn init(
-    room: &Room,
+    workspaces: &Store,
     place: &Place,
     name: Option<String>,
     dir: Option<PathBuf>,
@@ -336,7 +336,7 @@ fn init(
 ) -> Result<Answer, CliError> {
     let (dir, name) = if prompt {
         let choice = poet_workspace_prompt::ask_new_workspace(
-            room,
+            workspaces,
             dir.as_deref().unwrap_or(&place.working_dir),
             dir.as_deref(),
             name.as_deref(),
@@ -348,11 +348,11 @@ fn init(
         let name = name.ok_or(CliError::NoTerminal("--name"))?;
         let dir = match dir {
             Some(dir) => dir,
-            None => room.propose(&place.working_dir)?.main_dir,
+            None => workspaces.propose(&place.working_dir)?.main_dir,
         };
         (dir, name)
     };
-    Ok(output::created(&room.create(&name, &dir, nested)?))
+    Ok(output::created(&workspaces.create(&name, &dir, nested)?))
 }
 
 #[cfg(test)]

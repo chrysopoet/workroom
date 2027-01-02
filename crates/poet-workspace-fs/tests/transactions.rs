@@ -1,5 +1,5 @@
 //! Separate processes contending at the registry lock, with independent file handles.
-use poet_workspace::{Error, Name, Product, Registry, Workroom};
+use poet_workspace::{Error, Name, Product, Registry, Workspaces};
 use poet_workspace_fs::{FsDirectories, FsRegistry, RECORD_FILE};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,11 +26,11 @@ impl TestDir {
     fn child(&self, index: usize, action: &str, name: &str, to: &str) -> Child {
         Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "competitor"])
-            .env("WR_TEST_DIR", &self.0)
-            .env("WR_ACTION", action)
-            .env("WR_NAME", name)
-            .env("WR_TO", to)
-            .env("WR_INDEX", index.to_string())
+            .env("PW_TEST_DIR", &self.0)
+            .env("PW_ACTION", action)
+            .env("PW_NAME", name)
+            .env("PW_TO", to)
+            .env("PW_INDEX", index.to_string())
             .spawn()
             .unwrap()
     }
@@ -49,8 +49,8 @@ impl Drop for TestDir {
     }
 }
 
-fn room(dir: &Path) -> Workroom<FsRegistry, FsDirectories> {
-    Workroom::new(
+fn workspaces(dir: &Path) -> Workspaces<FsRegistry, FsDirectories> {
+    Workspaces::new(
         FsRegistry::new(dir.join("root")),
         FsDirectories,
         dir.join("home"),
@@ -59,26 +59,26 @@ fn room(dir: &Path) -> Workroom<FsRegistry, FsDirectories> {
 
 #[test]
 fn competitor() {
-    let Some(dir) = std::env::var_os("WR_TEST_DIR") else {
+    let Some(dir) = std::env::var_os("PW_TEST_DIR") else {
         return;
     };
     let dir = PathBuf::from(dir);
-    let room = room(&dir);
+    let store = workspaces(&dir);
     let var = |name| std::env::var(name).unwrap();
-    let index = var("WR_INDEX");
-    let name = var("WR_NAME");
-    let target = dir.join(var("WR_TO"));
+    let index = var("PW_INDEX");
+    let name = var("PW_NAME");
+    let target = dir.join(var("PW_TO"));
     fs::write(dir.join(format!("ready{index}")), []).unwrap();
-    let result = match var("WR_ACTION").as_str() {
-        "create" => room.create(&name, &target, false).map(|_| ()),
-        "move" => room.move_to(&name, &target, false).map(|_| ()),
-        "hold" => room
+    let result = match var("PW_ACTION").as_str() {
+        "create" => store.create(&name, &target, false).map(|_| ()),
+        "move" => store.move_to(&name, &target, false).map(|_| ()),
+        "hold" => store
             .hold(
                 &Name::parse(&name).unwrap(),
                 &Product::parse("bench").unwrap(),
             )
             .map(drop),
-        "open" => room
+        "open" => store
             .open(&target, &Product::parse("bench").unwrap())
             .map(drop),
         _ => panic!("unknown action"),
@@ -110,7 +110,9 @@ fn only_one_registration_wins_each_contested_name_or_directory() {
         let actions = [left, right];
         for (action, name, _) in actions {
             if action == "move" && !registry.root().join(name).exists() {
-                room(&dir.0).create(name, &dir.0.join(name), false).unwrap();
+                workspaces(&dir.0)
+                    .create(name, &dir.0.join(name), false)
+                    .unwrap();
             }
         }
         let guard = registry.begin_change().unwrap();
@@ -125,7 +127,7 @@ fn only_one_registration_wins_each_contested_name_or_directory() {
         for (i, child) in children.iter_mut().enumerate() {
             assert!(child.wait().unwrap().success());
             let (action, name, target) = actions[i];
-            let reopened = room(&dir.0);
+            let reopened = workspaces(&dir.0);
             if fs::read_to_string(dir.0.join(format!("answer{i}"))).unwrap() == "won" {
                 wins += 1;
                 if !same_record {
@@ -143,7 +145,7 @@ fn only_one_registration_wins_each_contested_name_or_directory() {
         }
         if same_record {
             assert_eq!(wins, 2);
-            let current = room(&dir.0).show("a").unwrap().workspace.dir;
+            let current = workspaces(&dir.0).show("a").unwrap().workspace.dir;
             assert!([dir.0.join("target"), dir.0.join("other")].contains(&current));
         } else {
             assert_eq!(wins, 1);
@@ -155,7 +157,7 @@ fn only_one_registration_wins_each_contested_name_or_directory() {
 fn a_waiting_product_cannot_acquire_a_removed_registration() {
     for (action, rename) in [("hold", true), ("hold", false), ("open", false)] {
         let dir = TestDir::new();
-        room(&dir.0)
+        workspaces(&dir.0)
             .create("app", &dir.0.join("target"), false)
             .unwrap();
         let registry = FsRegistry::new(dir.0.join("root"));
@@ -194,7 +196,7 @@ fn reopened_registry_matches_a_generated_lifecycle() {
         let product = Product::parse("bench").unwrap();
         for step in 0..64 {
             random = random.wrapping_mul(1664525).wrapping_add(1013904223);
-            let app = room(&dir.0);
+            let app = workspaces(&dir.0);
             let key = Name::parse(name).unwrap();
             match random >> 29 {
                 0 | 1 if !exists => {
@@ -246,7 +248,7 @@ fn reopened_registry_matches_a_generated_lifecycle() {
                 }
                 _ => assert!(app.locate(&path).is_err()),
             }
-            let reopened = room(&dir.0);
+            let reopened = workspaces(&dir.0);
             assert_eq!(reopened.list().unwrap().len(), usize::from(exists));
             if exists {
                 let details = reopened.show(name).unwrap();
@@ -264,7 +266,7 @@ fn reopened_registry_matches_a_generated_lifecycle() {
 #[test]
 fn interrupted_removal_is_recovered_by_exact_path_even_after_name_reuse() {
     let dir = TestDir::new();
-    let app = room(&dir.0);
+    let app = workspaces(&dir.0);
     let path = dir.0.join("a");
     fs::write(path.join("source"), "keep").unwrap();
     let folder = app.create("app", &path, false).unwrap().folder;
@@ -281,22 +283,24 @@ fn interrupted_removal_is_recovered_by_exact_path_even_after_name_reuse() {
         "fresh"
     );
     assert_eq!(fs::read_to_string(path.join("source")).unwrap(), "keep");
-    assert!(room(&dir.0).show("app").is_ok());
+    assert!(workspaces(&dir.0).show("app").is_ok());
 }
 
 #[test]
 fn interrupted_move_cannot_own_another_writers_staging_file() {
     let dir = TestDir::new();
-    let app = room(&dir.0).create("app", &dir.0.join("a"), false).unwrap();
-    let record = app.folder.join("workroom").join(RECORD_FILE);
+    let app = workspaces(&dir.0)
+        .create("app", &dir.0.join("a"), false)
+        .unwrap();
+    let record = app.folder.join("meta").join(RECORD_FILE);
     let stale = record.with_extension("pending");
     fs::write(&stale, "partial").unwrap();
-    room(&dir.0)
+    workspaces(&dir.0)
         .move_to("app", &dir.0.join("b"), false)
         .unwrap();
     assert_eq!(fs::read_to_string(stale).unwrap(), "partial");
     assert_eq!(
-        room(&dir.0).show("app").unwrap().workspace.dir,
+        workspaces(&dir.0).show("app").unwrap().workspace.dir,
         dir.0.join("b")
     );
 }
@@ -315,7 +319,7 @@ fn unsupported_paths_are_refused_before_publication() {
     };
     assert!(registry.create(&workspace).is_err());
     let _ = fs::create_dir(&bad);
-    let room = room(&dir.0);
+    let room = workspaces(&dir.0);
     assert!(room.create("app", &bad, false).is_err());
     assert!(!dir.0.join("root").exists());
     let original = room.create("app", &dir.0.join("a"), false).unwrap();

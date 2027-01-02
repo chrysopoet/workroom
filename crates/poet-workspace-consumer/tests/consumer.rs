@@ -37,8 +37,8 @@ impl Machine {
         self.place.home.join("project")
     }
 
-    fn room(&self) -> poet_workspace::Workroom<FsRegistry, FsDirectories> {
-        poet_workspace_fs::workroom(&self.place)
+    fn workspaces(&self) -> poet_workspace::Workspaces<FsRegistry, FsDirectories> {
+        poet_workspace_fs::workspaces(&self.place)
     }
 }
 
@@ -52,7 +52,7 @@ impl Drop for Machine {
 fn a_product_finds_its_workspace_holds_it_and_keeps_its_data_there() {
     let machine = Machine::new("full");
     let product = Product::parse("bench").unwrap();
-    let room = machine.room();
+    let room = machine.workspaces();
 
     // No workspace yet: the product is told so, and makes the proposed one on first use.
     assert_eq!(
@@ -107,7 +107,7 @@ fn a_product_finds_its_workspace_holds_it_and_keeps_its_data_there() {
 #[test]
 fn a_product_that_wants_its_own_name_for_a_workspace_is_refused_when_it_is_taken() {
     let machine = Machine::new("taken");
-    let room = machine.room();
+    let room = machine.workspaces();
     room.create("project", &machine.project(), false).unwrap();
     let other = machine.place.home.join("other");
     fs::create_dir_all(&other).unwrap();
@@ -132,7 +132,7 @@ fn products_starting_at_once_make_one_workspace() {
                 let place = place.clone();
                 let start = start.clone();
                 scope.spawn(move || {
-                    poet_workspace_fs::workroom(&place)
+                    poet_workspace_fs::workspaces(&place)
                         .locate_or_create(&start)
                         .expect("found or made")
                         .created
@@ -146,7 +146,7 @@ fn products_starting_at_once_make_one_workspace() {
         1,
         "{made:?}"
     );
-    let all = machine.room().list().unwrap();
+    let all = machine.workspaces().list().unwrap();
     assert_eq!(all.len(), 1, "{all:?}");
     assert_eq!(all[0].workspace.dir, machine.project());
 }
